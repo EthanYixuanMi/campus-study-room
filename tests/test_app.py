@@ -270,6 +270,23 @@ class StudyRoomTests(unittest.TestCase):
         with factory() as db:
             self.assertEqual(db.scalar(select(func.count()).select_from(Reservation)), original)
 
+    def test_campus_room_import_is_idempotent_and_preserves_edits(self):
+        from studyroom.services import add_campus_demo_buildings
+        from studyroom.models import Building
+        factory = self.app.extensions['study_sessions']
+        self.assertGreater(add_campus_demo_buildings(factory), 0)
+        with factory() as db:
+            slac = db.scalar(select(Building).where(Building.code == 'SLAC'))
+            room = db.scalar(select(Room).where(Room.building_id == slac.id, Room.room_number == '604A'))
+            self.assertEqual(room.floor, '6')
+            room.capacity = 8
+            db.commit()
+            room_id = room.id
+        self.assertEqual(add_campus_demo_buildings(factory), 0)
+        with factory() as db:
+            self.assertEqual(db.get(Room, room_id).capacity, 8)
+            self.assertIsNotNone(db.scalar(select(Building.id).where(Building.code == 'GEH-A')))
+
     def test_integrated_setup_seeds_an_empty_database(self):
         from mysql_tool import prepare_database
         from studyroom.db import create_database

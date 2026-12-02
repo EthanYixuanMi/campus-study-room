@@ -179,6 +179,54 @@ def lock_for_admin(db, room_id):
     return room
 
 
+# Campus buildings and SLAC room numbers from published university information.
+# Capacity and open hours are demo defaults, not verified university settings.
+CAMPUS_BUILDINGS = (
+    ('SLAC', '学生学习与活动中心 · SLAC'),
+    ('GEH-A', '公共教学楼 A · GEH'), ('GEH-B', '公共教学楼 B · GEH'),
+    ('GEH-C', '公共教学楼 C · GEH'), ('GEH-D', '公共教学楼 D · GEH'),
+    ('GHKH', '葛和凯楼 · GHKH'), ('CSMT', '理工楼 · CSMT'),
+    ('CBPM', '商学院楼 · CBPM'), ('CLB', '综合实验楼 · CLB'),
+)
+SLAC_ROOMS = (
+    ('303', '3', 'Meeting room'),
+    ('401', '4', 'Meeting room'), ('402', '4', 'Discussion room'),
+    ('403', '4', 'Discussion room'), ('404', '4', 'Meeting room'),
+    ('501', '5', 'Meeting room'), ('502', '5', 'Discussion room'),
+    ('503', '5', 'Discussion room'), ('601', '6', 'Meeting room'),
+    ('604A', '6', 'Study room'), ('604B', '6', 'Study room'),
+    ('604C', '6', 'Study room'), ('605', '6', 'Meeting room'),
+)
+
+
+def add_campus_demo_buildings(factory):
+    """Add confirmed campus names without altering existing rooms or bookings."""
+    added = 0
+    with factory() as db:
+        slac = None
+        for code, name in CAMPUS_BUILDINGS:
+            building = db.scalar(select(Building).where((Building.code == code) | (Building.name == name)))
+            if building is None:
+                building = Building(name=name, code=code)
+                db.add(building)
+                db.flush()
+                added += 1
+            if code == 'SLAC':
+                slac = building
+        for number, floor, kind in SLAC_ROOMS:
+            existing = db.scalar(select(Room.id).where(Room.building_id == slac.id, Room.room_number == number))
+            if existing is not None:
+                continue
+            room = Room(building_id=slac.id, room_number=number, floor=floor,
+                        capacity=6, features=kind + ',Example capacity and hours', is_available=True)
+            db.add(room)
+            db.flush()
+            db.add_all([RoomHours(room_id=room.id, weekday=i, open_time=time(8, 30),
+                                 close_time=time(22), is_closed=False) for i in range(7)])
+        db.commit()
+    return added
+
+
 def seed_demo(factory):
     # Seed only an entirely empty project database; never overwrite user data.
     with factory() as db:

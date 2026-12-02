@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from studyroom import create_app
 from studyroom.models import Base
-from studyroom.services import seed_demo
+from studyroom.services import seed_demo, add_campus_demo_buildings
 
 CONFIG_PATH = Path(__file__).resolve().parent / 'instance' / 'mysql_config.json'
 
@@ -43,7 +43,9 @@ def mysql_url(host, port, username, password, database):
 def prepare_database(engine, factory):
     """Create missing tables, then seed only when every project table is empty."""
     Base.metadata.create_all(engine)
-    return seed_demo(factory)
+    seeded = seed_demo(factory)
+    add_campus_demo_buildings(factory)
+    return seeded
 
 
 def main(argv=None):
