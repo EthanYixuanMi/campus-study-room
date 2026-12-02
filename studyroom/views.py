@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from . import login_required, tr
 from .models import Building, Room, Reservation
-from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation
+from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation
 
 bp = Blueprint('views', __name__)
 
@@ -28,7 +28,8 @@ def room_schedule(room_id):
             Reservation.start_at < selected + timedelta(days=1), Reservation.end_at > selected
         ).order_by(Reservation.start_at)).all()
         rule = next((h for h in room.hours if h.weekday == selected.weekday()), None)
-        return render_template('schedule.html', room=room, day=day, bookings=bookings, rule=rule)
+        slots = available_slots(room, selected.date(), bookings)
+        return render_template('schedule.html', room=room, day=day, bookings=bookings, rule=rule, slots=slots)
 
 
 def problem(code):
@@ -41,6 +42,8 @@ def problem(code):
         'notfound': ('The room or reservation does not exist.', '房间或预约不存在。'),
         'forbidden': ('You cannot cancel another user’s reservation.', '不能取消其他用户的预约。'),
         'already_cancelled': ('This reservation has already been cancelled.', '此预约已取消。'),
+        'forbidden_edit': ('You cannot edit another user’s reservation.', '不能修改其他用户的预约。'),
+        'cannot_edit': ('Only upcoming active reservations can be edited.', '只能修改尚未开始的有效预约。'),
     }
     return tr(*messages.get(code, messages['invalid']))
 
@@ -50,7 +53,8 @@ def index():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     data = {'day': request.args.get('day', tomorrow), 'start': request.args.get('start', '10:00'),
             'end': request.args.get('end', '11:00'), 'building': request.args.get('building', ''),
-            'capacity': request.args.get('capacity', '1'), 'available_only': request.args.get('available_only') == '1'}
+            'capacity': request.args.get('capacity', '1'), 'available_only': request.args.get('available_only') == '1',
+            'feature': request.args.get('feature', '').strip()}
     rooms = []; error = None
     factory = current_app.extensions['study_sessions']
     with factory() as db:
@@ -59,9 +63,9 @@ def index():
             start_at, end_at = parse_slot(data['day'], data['start'], data['end'])
             building_id = int(data['building']) if data['building'] else None
             capacity = int(data['capacity'])
-            if capacity < 1 or capacity > 100 or (building_id is not None and building_id < 1):
+            if capacity < 1 or capacity > 100 or (building_id is not None and building_id < 1) or len(data['feature']) > 100:
                 raise ValueError
-            rooms = search_rooms(db, start_at, end_at, building_id, capacity, data['available_only'])
+            rooms = search_rooms(db, start_at, end_at, building_id, capacity, data['available_only'], data['feature'])
         except BookingError as e:
             error = problem(e.code)
         except ValueError:
@@ -107,6 +111,32 @@ def my_bookings():
         now = datetime.now()
         ongoing = sum(b.status == 'active' and b.end_at > now for b in bookings)
         return render_template('bookings.html', bookings=bookings, now=now, ongoing=ongoing)
+
+
+@bp.route('/bookings/<int:booking_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_booking(booking_id):
+    factory = current_app.extensions['study_sessions']
+    with factory() as db:
+        booking = db.scalar(select(Reservation).where(Reservation.id == booking_id)
+                            .options(joinedload(Reservation.room).joinedload(Room.building)))
+        if booking is None:
+            abort(404)
+        if booking.user_id != g.user['id']:
+            abort(403)
+        if booking.status != 'active' or booking.start_at <= datetime.now():
+            flash(problem('cannot_edit'), 'error')
+            return redirect(url_for('views.my_bookings'))
+        if request.method == 'GET':
+            return render_template('edit_booking.html', booking=booking)
+    try:
+        start_at, end_at = parse_slot(request.form.get('day', ''), request.form.get('start', ''), request.form.get('end', ''))
+        reschedule_reservation(factory, booking_id, g.user['id'], start_at, end_at)
+        flash(tr('Reservation updated.', '预约已更新。'), 'success')
+        return redirect(url_for('views.my_bookings'))
+    except BookingError as e:
+        flash(problem(e.code), 'error')
+        return redirect(url_for('views.edit_booking', booking_id=booking_id))
 
 
 @bp.post('/bookings/<int:booking_id>/cancel')

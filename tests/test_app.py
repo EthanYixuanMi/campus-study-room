@@ -112,6 +112,41 @@ class StudyRoomTests(unittest.TestCase):
         self.assertNotIn(b'student@example.edu', response.data)
         self.assertEqual(self.client.get('/rooms/999999/schedule').status_code, 404)
 
+    def test_quick_slots_exclude_conflicts_and_allow_adjacent_times(self):
+        self.login()
+        with self.app.extensions['study_sessions']() as db:
+            room_id = db.scalar(select(Room.id).where(Room.room_number == 'L101'))
+        self.client.post(f'/rooms/{room_id}/book', data={'csrf_token': self.csrf(), 'day': self.day, 'start': '10:00', 'end': '11:00'})
+        html = self.client.get(f'/rooms/{room_id}/schedule?day={self.day}').get_data(as_text=True)
+        self.assertIn('start=11:00&amp;end=12:00', html)
+        self.assertNotIn('start=10:30&amp;end=11:30', html)
+
+    def test_edit_reservation_conflict_preserves_original_and_checks_ownership(self):
+        self.login()
+        factory = self.app.extensions['study_sessions']
+        with factory() as db:
+            room_id = db.scalar(select(Room.id).where(Room.room_number == 'L101'))
+            user_id = db.scalar(select(User.id).where(User.email == 'student@example.edu'))
+        day = datetime.strptime(self.day, '%Y-%m-%d')
+        first = create_reservation(factory, user_id, room_id, day.replace(hour=10), day.replace(hour=11))
+        create_reservation(factory, user_id, room_id, day.replace(hour=12), day.replace(hour=13))
+        payload = {'csrf_token': self.csrf(), 'day': self.day, 'start': '12:30', 'end': '13:30'}
+        self.assertIn(b'already reserved', self.client.post(f'/bookings/{first}/edit', data=payload, follow_redirects=True).data)
+        with factory() as db:
+            self.assertEqual(db.get(Reservation, first).start_at, day.replace(hour=10))
+        payload.update(start='11:00', end='12:00')
+        self.assertEqual(self.client.post(f'/bookings/{first}/edit', data=payload).status_code, 302)
+        with factory() as db:
+            self.assertEqual(db.get(Reservation, first).start_at, day.replace(hour=11))
+        other = self.app.test_client()
+        self.login('staff@example.edu', 'Staff123!', other)
+        self.assertEqual(other.get(f'/bookings/{first}/edit').status_code, 403)
+
+    def test_equipment_search(self):
+        response = self.client.get('/?' + urlencode({'day': self.day, 'start': '10:00', 'end': '11:00', 'feature': 'whiteboard'}))
+        self.assertIn(b'L101', response.data)
+        self.assertNotIn(b'L310', response.data)
+
     def test_password_change_requires_current_password(self):
         self.login()
         payload = {'csrf_token': self.csrf(), 'current_password': 'wrong', 'new_password': 'NewPassword123!', 'confirm_password': 'NewPassword123!'}

@@ -38,7 +38,7 @@ def slot_is_open(room, start_at, end_at):
                 and rule.open_time <= start_at.time() and end_at.time() <= rule.close_time)
 
 
-def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_only=False):
+def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_only=False, feature=''):
     stmt = select(Room).options(joinedload(Room.building), selectinload(Room.hours)).order_by(Room.room_number)
     if building_id:
         stmt = stmt.where(Room.building_id == building_id)
@@ -49,10 +49,29 @@ def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_o
     )).all())
     result = []
     for room in rooms:
+        if feature and feature.casefold() not in room.features.casefold():
+            continue
         status = 'closed' if not slot_is_open(room, start_at, end_at) else ('booked' if room.id in occupied else 'available')
         if not available_only or status == 'available':
             result.append((room, status))
     return result
+
+
+def available_slots(room, day, bookings, now=None):
+    """Return future one-hour options on half-hour boundaries, subject to room hours."""
+    rule = next((h for h in room.hours if h.weekday == day.weekday()), None)
+    if not room.is_available or not rule or rule.is_closed:
+        return []
+    now = now or datetime.now()
+    cursor = datetime.combine(day, rule.open_time)
+    closing = datetime.combine(day, rule.close_time)
+    options = []
+    while cursor + timedelta(hours=1) <= closing:
+        end = cursor + timedelta(hours=1)
+        if cursor >= now and not any(b.start_at < end and b.end_at > cursor for b in bookings):
+            options.append((cursor, end))
+        cursor += timedelta(minutes=30)
+    return options
 
 
 def _locked_room(db, room_id):
@@ -87,6 +106,42 @@ def create_reservation(factory, user_id, room_id, start_at, end_at, now=None):
             db.add(booking)
             db.commit()
             return booking.id
+        except Exception:
+            db.rollback()
+            raise
+
+
+def reschedule_reservation(factory, booking_id, user_id, start_at, end_at, now=None):
+    now = now or datetime.now()
+    if start_at >= end_at or start_at.date() != end_at.date():
+        raise BookingError('order')
+    if start_at < now:
+        raise BookingError('past')
+    with factory() as db:
+        try:
+            original = db.get(Reservation, booking_id)
+            if original is None:
+                raise BookingError('notfound')
+            room_id = original.room_id
+            db.rollback()
+            room = _locked_room(db, room_id)
+            booking = db.get(Reservation, booking_id)
+            if room is None or booking is None:
+                raise BookingError('notfound')
+            if booking.user_id != user_id:
+                raise BookingError('forbidden_edit')
+            if booking.status != 'active' or booking.start_at <= now:
+                raise BookingError('cannot_edit')
+            if not slot_is_open(room, start_at, end_at):
+                raise BookingError('closed')
+            conflict = db.scalar(select(Reservation.id).where(
+                Reservation.room_id == room_id, Reservation.id != booking_id,
+                Reservation.status == 'active', Reservation.start_at < end_at,
+                Reservation.end_at > start_at).limit(1))
+            if conflict is not None:
+                raise BookingError('conflict')
+            booking.start_at, booking.end_at = start_at, end_at
+            db.commit()
         except Exception:
             db.rollback()
             raise

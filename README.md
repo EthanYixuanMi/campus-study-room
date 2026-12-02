@@ -166,3 +166,7 @@ python mysql_tool.py run
 在项目目录的 PyCharm Terminal 运行 `python run.py`。首次使用本机默认 MySQL81 配置，只需输入一次密码，连接成功后会保存到 `instance/mysql_config.json`；之后运行无需再次输入。程序先检查连接，再创建缺失表；若五张表全部为空则添加演示数据，然后启动网页。已有记录不会覆盖；已有表结构不会自动迁移。数据库本身须提前创建。请使用 Terminal 输入密码；部分 PyCharm 运行窗口不支持隐藏密码输入。
 
 要更换 MySQL 密码或地址，在 Terminal 运行 `python mysql_tool.py configure`。密码以明文保存在 `instance/mysql_config.json`，请勿分享该文件；`instance/` 已加入 `.gitignore`，不会同步到 GitHub。首次密码输入请使用 Terminal。
+
+## 10. SLAC 风格预约流程
+
+首页提供温州肯恩大学图书馆官方公开的会议室、自习室参考照片（通过学校网站加载，需联网；演示房间不对应照片）。图片来源：https://library.wku.edu.cn/en/node/1946 。可按设备搜索，查看每天已预约时段和一小时快捷可用时段；提交时会再次检查冲突。学生可以修改未开始的预约，同房间冲突时原预约保留。参照图书馆的预订、修改和取消流程设计；本项目没有接入学校账号、门禁、邮件或真实房态，也没有自动执行学校的预约和签到规则。
