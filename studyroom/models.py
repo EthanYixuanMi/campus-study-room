@@ -25,7 +25,7 @@ class Building(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
     rooms: Mapped[list['Room']] = relationship(back_populates='building')
-    __table_args__ = {'mysql_engine': 'InnoDB', 'mysql_charset': 'utf8mb4'}
+    __table_args__ = (CheckConstraint("length(name) > 0 AND length(code) > 0", name='ck_building_nonempty'), {'mysql_engine': 'InnoDB', 'mysql_charset': 'utf8mb4'})
 
 
 class Room(Base):

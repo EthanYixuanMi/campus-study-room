@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from . import login_required, tr
@@ -7,6 +7,28 @@ from .models import Building, Room, Reservation
 from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation
 
 bp = Blueprint('views', __name__)
+
+
+@bp.get('/rooms/<int:room_id>/schedule')
+def room_schedule(room_id):
+    day = request.args.get('day', datetime.now().strftime('%Y-%m-%d'))
+    try:
+        selected = datetime.strptime(day, '%Y-%m-%d')
+        if selected.strftime('%Y-%m-%d') != day:
+            raise ValueError
+    except ValueError:
+        flash(problem('invalid'), 'error')
+        return redirect(url_for('views.index'))
+    with current_app.extensions['study_sessions']() as db:
+        room = db.scalar(select(Room).where(Room.id == room_id).options(joinedload(Room.building), selectinload(Room.hours)))
+        if room is None:
+            abort(404)
+        bookings = db.scalars(select(Reservation).where(
+            Reservation.room_id == room_id, Reservation.status == 'active',
+            Reservation.start_at < selected + timedelta(days=1), Reservation.end_at > selected
+        ).order_by(Reservation.start_at)).all()
+        rule = next((h for h in room.hours if h.weekday == selected.weekday()), None)
+        return render_template('schedule.html', room=room, day=day, bookings=bookings, rule=rule)
 
 
 def problem(code):
@@ -82,7 +104,9 @@ def my_bookings():
         bookings = db.scalars(select(Reservation).where(Reservation.user_id == g.user['id'])
                               .options(joinedload(Reservation.room).joinedload(Room.building))
                               .order_by(Reservation.start_at.desc(), Reservation.id.desc())).all()
-        return render_template('bookings.html', bookings=bookings)
+        now = datetime.now()
+        ongoing = sum(b.status == 'active' and b.end_at > now for b in bookings)
+        return render_template('bookings.html', bookings=bookings, now=now, ongoing=ongoing)
 
 
 @bp.post('/bookings/<int:booking_id>/cancel')

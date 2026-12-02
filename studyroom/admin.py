@@ -1,13 +1,40 @@
 from datetime import datetime, time
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for, abort
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 from . import staff_required, tr
-from .models import Building, Room, RoomHours, Reservation
+from .models import User, Building, Room, RoomHours, Reservation
 from .services import BookingError, lock_for_admin
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
+
+# Explicit allowlist keeps password hashes and arbitrary table access out of the UI.
+TABLES = {
+    'users': (User, ('id', 'name', 'email', 'role', 'created_at')),
+    'buildings': (Building, ('id', 'name', 'code')),
+    'rooms': (Room, ('id', 'building_id', 'room_number', 'floor', 'capacity', 'features', 'is_available')),
+    'room_hours': (RoomHours, ('id', 'room_id', 'weekday', 'open_time', 'close_time', 'is_closed')),
+    'reservations': (Reservation, ('id', 'user_id', 'room_id', 'start_at', 'end_at', 'status', 'created_at')),
+}
+
+
+@bp.get('/records/<table>')
+@bp.get('/records/<table>/<int:record_id>')
+@staff_required
+def records(table, record_id=None):
+    if table not in TABLES:
+        abort(404)
+    model, fields = TABLES[table]
+    with current_app.extensions['study_sessions']() as db:
+        if record_id is None:
+            rows = db.scalars(select(model).order_by(model.id)).all()
+        else:
+            row = db.get(model, record_id)
+            if row is None:
+                abort(404)
+            rows = [row]
+        return render_template('admin/records.html', table=table, fields=fields, rows=rows, single=record_id is not None)
 
 
 @bp.get('/')
@@ -19,6 +46,9 @@ def dashboard():
         bookings = db.scalars(select(Reservation).options(joinedload(Reservation.user), joinedload(Reservation.room).joinedload(Room.building))
                               .order_by(Reservation.start_at.desc(), Reservation.id.desc())).unique().all()
         active = [b for b in bookings if b.status == 'active']
+        user_report = db.execute(select(User.name, func.count(Reservation.id))
+                                 .outerjoin(Reservation, (Reservation.user_id == User.id) & (Reservation.status == 'active'))
+                                 .group_by(User.id, User.name).order_by(User.name)).all()
         report = []
         for room in rooms:
             items = [b for b in active if b.room_id == room.id]
@@ -26,7 +56,7 @@ def dashboard():
             report.append((room, len(items), hours))
         report.sort(key=lambda v: (-v[1], v[0].room_number))
         return render_template('admin/dashboard.html', rooms=rooms, bookings=bookings, active=len(active),
-                               cancelled=len(bookings)-len(active), report=report)
+                               cancelled=len(bookings)-len(active), report=report, user_report=user_report)
 
 
 def _fields(form):
@@ -128,8 +158,14 @@ def edit_hours(room_id):
         return render_template('admin/hours.html', room=room, hours=hours)
 
 @bp.route('/buildings/new', methods=['GET', 'POST'])
+@bp.route('/buildings/<int:building_id>/edit', methods=['GET', 'POST'])
 @staff_required
-def add_building():
+def add_building(building_id=None):
+    with current_app.extensions['study_sessions']() as db:
+        building = db.get(Building, building_id) if building_id is not None else None
+        if building_id is not None and building is None:
+            abort(404)
+        initial = {'name': building.name, 'code': building.code} if building else None
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         code = request.form.get('code', '').strip().upper()
@@ -138,9 +174,16 @@ def add_building():
         else:
             try:
                 with current_app.extensions['study_sessions']() as db:
-                    db.add(Building(name=name, code=code)); db.commit()
-                flash(tr('Building created.', '楼宇已创建。'), 'success')
+                    if building_id is None:
+                        db.add(Building(name=name, code=code))
+                    else:
+                        building = db.get(Building, building_id)
+                        if not building:
+                            abort(404)
+                        building.name, building.code = name, code
+                    db.commit()
+                flash(tr('Building saved.', '楼宇信息已保存。'), 'success')
                 return redirect(url_for('admin.dashboard'))
             except IntegrityError:
                 flash(tr('The building name or code already exists.', '楼宇名称或代码已存在。'), 'error')
-    return render_template('admin/building_form.html')
+    return render_template('admin/building_form.html', building=initial)

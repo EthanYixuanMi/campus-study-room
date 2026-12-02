@@ -8,9 +8,10 @@ CREATE TABLE buildings (
 	name VARCHAR(100) NOT NULL, 
 	code VARCHAR(20) NOT NULL, 
 	PRIMARY KEY (id), 
+	CONSTRAINT ck_building_nonempty CHECK (length(name) > 0 AND length(code) > 0), 
 	UNIQUE (name), 
 	UNIQUE (code)
-)CHARSET=utf8mb4 ENGINE=InnoDB;
+)ENGINE=InnoDB CHARSET=utf8mb4;
 
 CREATE TABLE users (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
@@ -22,7 +23,7 @@ CREATE TABLE users (
 	PRIMARY KEY (id), 
 	CONSTRAINT ck_user_role CHECK (`role` IN ('student', 'staff')), 
 	UNIQUE (email)
-)CHARSET=utf8mb4 ENGINE=InnoDB;
+)ENGINE=InnoDB CHARSET=utf8mb4;
 
 CREATE TABLE rooms (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
@@ -36,7 +37,7 @@ CREATE TABLE rooms (
 	CONSTRAINT uq_building_room UNIQUE (building_id, room_number), 
 	CONSTRAINT ck_room_capacity CHECK (capacity > 0 AND capacity <= 100), 
 	FOREIGN KEY(building_id) REFERENCES buildings (id)
-)CHARSET=utf8mb4 ENGINE=InnoDB;
+)ENGINE=InnoDB CHARSET=utf8mb4;
 
 CREATE TABLE reservations (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
@@ -51,9 +52,9 @@ CREATE TABLE reservations (
 	CONSTRAINT ck_reservation_status CHECK (status IN ('active', 'cancelled')), 
 	FOREIGN KEY(user_id) REFERENCES users (id), 
 	FOREIGN KEY(room_id) REFERENCES rooms (id)
-)CHARSET=utf8mb4 ENGINE=InnoDB;
-CREATE INDEX ix_conflicts ON reservations (room_id, status, start_at, end_at);
+)ENGINE=InnoDB CHARSET=utf8mb4;
 CREATE INDEX ix_user_reservations ON reservations (user_id, start_at);
+CREATE INDEX ix_conflicts ON reservations (room_id, status, start_at, end_at);
 
 CREATE TABLE room_hours (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
@@ -67,4 +68,4 @@ CREATE TABLE room_hours (
 	CONSTRAINT ck_weekday CHECK (weekday >= 0 AND weekday <= 6), 
 	CONSTRAINT ck_hours_order CHECK (open_time < close_time), 
 	FOREIGN KEY(room_id) REFERENCES rooms (id)
-)CHARSET=utf8mb4 ENGINE=InnoDB;
+)ENGINE=InnoDB CHARSET=utf8mb4;

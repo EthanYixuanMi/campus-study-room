@@ -2,7 +2,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
-from . import safe_next, tr
+from . import login_required, safe_next, tr
 from .models import User
 
 bp = Blueprint('auth', __name__, url_prefix='/auth')
@@ -46,6 +46,7 @@ def login():
             user = db.scalar(select(User).where(User.email == email))
             if user is not None and check_password_hash(user.password_hash, password):
                 uid = user.id
+                role = user.role
             else:
                 uid = None
         if uid is None:
@@ -55,7 +56,7 @@ def login():
             session.clear(); session['user_id'] = uid
             if lang: session['lang'] = lang
             flash(tr('Welcome back!', '欢迎回来！'), 'success')
-            return redirect(target or url_for('views.index'))
+            return redirect(target or url_for('admin.dashboard' if role == 'staff' else 'views.index'))
     return render_template('auth/login.html', next_url=target or '')
 
 
@@ -66,3 +67,26 @@ def logout():
     if lang: session['lang'] = lang
     flash(tr('You are signed out.', '你已退出登录。'), 'success')
     return redirect(url_for('views.index'))
+
+
+@bp.route('/password', methods=['GET', 'POST'])
+@login_required
+def change_password():
+    if request.method == 'POST':
+        old = request.form.get('current_password', '')
+        new = request.form.get('new_password', '')
+        confirm = request.form.get('confirm_password', '')
+        with current_app.extensions['study_sessions']() as db:
+            user = db.get(User, g.user['id'])
+            if not user or not check_password_hash(user.password_hash, old):
+                flash(tr('Current password is incorrect.', '当前密码不正确。'), 'error')
+            elif not 8 <= len(new) <= 128:
+                flash(tr('Password must be 8 to 128 characters.', '密码长度须为 8 至 128 个字符。'), 'error')
+            elif new != confirm:
+                flash(tr('Passwords do not match.', '两次输入的密码不一致。'), 'error')
+            else:
+                user.password_hash = generate_password_hash(new)
+                db.commit()
+                flash(tr('Password updated.', '密码已更新。'), 'success')
+                return redirect(url_for('views.index'))
+    return render_template('auth/password.html')

@@ -134,10 +134,12 @@ def seed_demo(factory):
                        password_hash=generate_password_hash('Student123!'), role='student')
         staff = User(name='Morgan Lee', email='staff@example.edu',
                      password_hash=generate_password_hash('Staff123!'), role='staff')
+        student2 = User(name='Jamie Park', email='jamie@example.edu',
+                        password_hash=generate_password_hash('Student123!'), role='student')
         library = Building(name='Library', code='LB')
         union = Building(name='Student Union', code='SU')
         science = Building(name='Science Center', code='SC')
-        db.add_all([student, staff, library, union, science]); db.flush()
+        db.add_all([student, staff, student2, library, union, science]); db.flush()
         data = [(library,'L101','1',4,'Whiteboard,Power outlets'),
                 (library,'L204','2',6,'Display,Whiteboard'),
                 (library,'L310','3',8,'Display,Power outlets'),
@@ -155,5 +157,9 @@ def seed_demo(factory):
         db.add(Reservation(user_id=student.id, room_id=rooms[1].id,
                            start_at=datetime.combine(tomorrow,time(10)),
                            end_at=datetime.combine(tomorrow,time(11,30)),status='active'))
+        db.add_all([
+            Reservation(user_id=student2.id, room_id=rooms[2].id, start_at=datetime.combine(tomorrow,time(12)), end_at=datetime.combine(tomorrow,time(13)), status='active'),
+            Reservation(user_id=student.id, room_id=rooms[3].id, start_at=datetime.combine(tomorrow,time(14)), end_at=datetime.combine(tomorrow,time(15)), status='cancelled'),
+        ])
         db.commit()
         return True

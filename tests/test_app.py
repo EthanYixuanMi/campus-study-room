@@ -73,6 +73,67 @@ class StudyRoomTests(unittest.TestCase):
         other=self.app.test_client();self.login('staff@example.edu','Staff123!',other)
         self.assertEqual(other.get('/admin/').status_code,200)
 
+    def test_login_roles_and_failed_password(self):
+        self.client.get('/auth/login')
+        response = self.client.post('/auth/login', data={'csrf_token': self.csrf(), 'email': 'staff@example.edu', 'password': 'wrong'}, follow_redirects=True)
+        self.assertIn(b'Incorrect email or password', response.data)
+        self.assertEqual(self.client.get('/admin/').status_code, 302)
+        response = self.login('staff@example.edu', 'Staff123!')
+        self.assertEqual(response.request.path, '/admin/')
+        self.assertIn(b'Administrator', response.data)
+        student = self.app.test_client()
+        response = self.login(client=student)
+        self.assertEqual(response.request.path, '/')
+        self.assertIn(b'Student', response.data)
+        self.assertEqual(student.get('/admin/').status_code, 403)
+
+    def test_staff_table_views_and_private_passwords(self):
+        self.login('staff@example.edu', 'Staff123!')
+        for table in ('users', 'buildings', 'rooms', 'room_hours', 'reservations'):
+            self.assertEqual(self.client.get('/admin/records/' + table).status_code, 200)
+            self.assertEqual(self.client.get('/admin/records/' + table + '/1').status_code, 200)
+        response = self.client.get('/admin/records/users')
+        self.assertNotIn(b'password_hash', response.data)
+        self.assertNotIn(b'scrypt:', response.data)
+        self.assertEqual(self.client.get('/admin/records/unknown').status_code, 404)
+        student = self.app.test_client()
+        self.login(client=student)
+        self.assertEqual(student.get('/admin/records/users').status_code, 403)
+
+    def test_daily_schedule_shows_times_without_user_identity(self):
+        self.login()
+        with self.app.extensions['study_sessions']() as db:
+            room_id = db.scalar(select(Room.id).where(Room.room_number == 'L101'))
+        self.client.post(f'/rooms/{room_id}/book', data={'csrf_token': self.csrf(), 'day': self.day, 'start': '10:00', 'end': '11:00'})
+        response = self.client.get(f'/rooms/{room_id}/schedule?day={self.day}')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'10:00', response.data)
+        self.assertIn(b'11:00', response.data)
+        self.assertNotIn(b'student@example.edu', response.data)
+        self.assertEqual(self.client.get('/rooms/999999/schedule').status_code, 404)
+
+    def test_password_change_requires_current_password(self):
+        self.login()
+        payload = {'csrf_token': self.csrf(), 'current_password': 'wrong', 'new_password': 'NewPassword123!', 'confirm_password': 'NewPassword123!'}
+        response = self.client.post('/auth/password', data=payload)
+        self.assertIn(b'Current password is incorrect', response.data)
+        payload['current_password'] = 'Student123!'
+        self.assertEqual(self.client.post('/auth/password', data=payload).status_code, 302)
+        fresh = self.app.test_client()
+        self.assertIn(b'Incorrect email or password', self.login(password='Student123!', client=fresh).data)
+        self.assertEqual(self.login(password='NewPassword123!', client=fresh).request.path, '/')
+
+    def test_staff_can_edit_building_student_cannot(self):
+        self.login()
+        self.assertEqual(self.client.get('/admin/buildings/1/edit').status_code, 403)
+        staff = self.app.test_client()
+        self.login('staff@example.edu', 'Staff123!', staff)
+        response = staff.post('/admin/buildings/1/edit', data={'csrf_token': self.csrf(staff), 'name': 'Main Library', 'code': 'LIB'})
+        self.assertEqual(response.status_code, 302)
+        with self.app.extensions['study_sessions']() as db:
+            from studyroom.models import Building
+            self.assertEqual(db.get(Building, 1).name, 'Main Library')
+
     def test_book_overlap_cancel_and_ownership(self):
         self.visit();self.login()
         with self.app.extensions['study_sessions']() as db:
