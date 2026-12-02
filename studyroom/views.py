@@ -9,6 +9,20 @@ from .services import BookingError, parse_slot, search_rooms, create_reservation
 bp = Blueprint('views', __name__)
 
 
+@bp.get('/campus-spaces')
+def campus_spaces():
+    # A public-space guide, not the live university reservation database.
+    spaces = [
+        {'name': 'SLAC B101', 'floor': 'B1', 'detail_en': '24-hour study room', 'detail_zh': '24 小时自习室', 'image': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-02/28.jpg'},
+        {'name': 'SLAC 3F', 'floor': '3F', 'detail_en': 'Library and study space', 'detail_zh': '图书馆与学习空间', 'image': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-02/10.jpg'},
+        {'name': 'SLAC 4F', 'floor': '4F', 'detail_en': 'Library and study space', 'detail_zh': '图书馆与学习空间', 'image': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-02/28.jpg'},
+        {'name': 'SLAC 5F', 'floor': '5F', 'detail_en': 'Library and study space', 'detail_zh': '图书馆与学习空间', 'image': 'https://news.wku.edu.cn/sites/news.prod.dpmgr.wku.edu.cn/files/inline-images/%E5%87%A1%E5%B0%94%E8%B5%9B8.jpg'},
+        {'name': 'SLAC 6F', 'floor': '6F', 'detail_en': 'Library; study rooms in southwest area', 'detail_zh': '图书馆；西南侧设研习室', 'image': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/inline-images/%E7%A0%94%E4%B9%A0%E5%AE%A4_0.jpg'},
+        {'name': 'GHKH D202', 'floor': 'D202', 'detail_en': 'Design Library', 'detail_zh': '葛和凯楼设计图书馆', 'image': None},
+    ]
+    return render_template('campus_spaces.html', spaces=spaces)
+
+
 @bp.get('/rooms/<int:room_id>/schedule')
 def room_schedule(room_id):
     day = request.args.get('day', datetime.now().strftime('%Y-%m-%d'))
