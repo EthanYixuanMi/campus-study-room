@@ -11,7 +11,7 @@
    python -m pip install -r requirements.txt
    ```
 
-3. 在 PyCharm 的 Terminal 中运行 `python run.py`，按提示输入 MySQL 连接信息；本机 MySQL81 的默认端口为 `3307`。密码只在本次运行保存在内存中。
+3. 在 PyCharm 的 Terminal 中运行 `python run.py`，按提示输入 MySQL 连接信息；本机 MySQL81 的默认端口为 `3307`。首次输入的连接信息会保存在本机忽略的配置文件中，之后启动无需再次输入。
 4. 系统会创建不存在的表；只有五张表全部为空时才加入演示数据，然后在浏览器打开 `http://127.0.0.1:5000/`。右上角可以切换中文。
 
 目标 MySQL 数据库需要预先创建，例如 `campus_study_rooms`。程序不会覆盖已有数据，也不会迁移已有表结构。使用 Flask CLI 且没有设置 `DATABASE_URL` 时，会使用本地 `instance/study_rooms.sqlite3` 演示库。
@@ -157,10 +157,12 @@ python mysql_tool.py seed
 python mysql_tool.py run
 ```
 
-每个命令都会询问 host、port、用户名、数据库名及密码；当前默认端口为本机 MySQL81 的 3307。按 Enter 可接受方括号中的默认值。密码输入不会回显，也不会保存到代码或配置文件中。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
+第一次设置时会询问 host、port、用户名、数据库名及密码；当前默认端口为本机 MySQL81 的 3307。按 Enter 可接受方括号中的默认值。连接成功后，配置会保存在本机 `instance/mysql_config.json`；密码以明文保存，该目录已排除在 GitHub 之外。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
 
 这些操作需要本机 MySQL 服务及你自己的账号和密码。若出现连接错误，请核对服务是否启动、端口、账号密码及目标数据库是否已创建；不要把密码发给别人。
 
 ## 9. 一次启动并初始化 MySQL
 
-在项目目录的 PyCharm Terminal 运行 `python run.py`，输入连接信息（本机端口默认 3307）及密码。程序先检查连接，再创建缺失表；若五张表全部为空则添加演示数据，然后启动网页。已有记录不会覆盖；已有表结构不会自动迁移。数据库本身须提前创建。请使用 Terminal 输入密码；部分 PyCharm 运行窗口不支持隐藏密码输入。
+在项目目录的 PyCharm Terminal 运行 `python run.py`。首次使用本机默认 MySQL81 配置，只需输入一次密码，连接成功后会保存到 `instance/mysql_config.json`；之后运行无需再次输入。程序先检查连接，再创建缺失表；若五张表全部为空则添加演示数据，然后启动网页。已有记录不会覆盖；已有表结构不会自动迁移。数据库本身须提前创建。请使用 Terminal 输入密码；部分 PyCharm 运行窗口不支持隐藏密码输入。
+
+要更换 MySQL 密码或地址，在 Terminal 运行 `python mysql_tool.py configure`。密码以明文保存在 `instance/mysql_config.json`，请勿分享该文件；`instance/` 已加入 `.gitignore`，不会同步到 GitHub。首次密码输入请使用 Terminal。

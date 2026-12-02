@@ -1,11 +1,13 @@
 """Connect this local classroom application to an existing MySQL database.
 
-Run in a real terminal so getpass can hide the password. The password is kept
-in memory only and is never written to this project or printed by this script.
+Configure in a real terminal so getpass can hide the password. The local
+configuration contains the password and is excluded from version control.
 """
 import argparse
 import getpass
+import json
 import sys
+from pathlib import Path
 
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import URL
@@ -14,6 +16,22 @@ from sqlalchemy.exc import SQLAlchemyError
 from studyroom import create_app
 from studyroom.models import Base
 from studyroom.services import seed_demo
+
+CONFIG_PATH = Path(__file__).resolve().parent / 'instance' / 'mysql_config.json'
+
+
+def load_config(path=CONFIG_PATH):
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or any(not isinstance(data.get(k), str) or not data[k] for k in ('host', 'username', 'database')) or not isinstance(data.get('password'), str) or type(data.get('port')) is not int or not 1 <= data['port'] <= 65535:
+        raise ValueError('Invalid local database configuration')
+    return data
+
+
+def save_config(config, path=CONFIG_PATH):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
 def mysql_url(host, port, username, password, database):
@@ -30,28 +48,43 @@ def prepare_database(engine, factory):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Connect the booking app to an existing MySQL database.')
-    parser.add_argument('action', choices=['check', 'init', 'seed', 'run', 'start'],
+    parser.add_argument('action', choices=['check', 'init', 'seed', 'run', 'start', 'configure'],
                         help='check, initialize, seed, run, or initialize and run')
     args = parser.parse_args(argv)
-    host = input('MySQL host [127.0.0.1]: ').strip() or '127.0.0.1'
-    port_text = input('MySQL port [3307]: ').strip() or '3307'
-    user = input('MySQL username [root]: ').strip() or 'root'
-    database = input('Existing database name [campus_study_rooms]: ').strip() or 'campus_study_rooms'
     try:
-        port = int(port_text)
-        if not 1 <= port <= 65535:
-            raise ValueError
-    except ValueError:
-        print('Invalid port: enter a number between 1 and 65535.', file=sys.stderr)
+        config = None if args.action == 'configure' else load_config()
+    except (OSError, ValueError):
+        print('Local database configuration is invalid or unreadable. Run: python mysql_tool.py configure', file=sys.stderr)
         return 2
-    password = getpass.getpass('MySQL password (hidden): ')
-    app = create_app({'DATABASE_URL': mysql_url(host, port, user, password, database), 'AUTO_INIT_DEMO': False})
+    new_config = config is None
+    if new_config:
+        if args.action == 'start':
+            host, port_text, user, database = '127.0.0.1', '3307', 'root', 'campus_study_rooms'
+            print('First run: connecting to root@127.0.0.1:3307 / campus_study_rooms.')
+        else:
+            host = input('MySQL host [127.0.0.1]: ').strip() or '127.0.0.1'
+            port_text = input('MySQL port [3307]: ').strip() or '3307'
+            user = input('MySQL username [root]: ').strip() or 'root'
+            database = input('Existing database name [campus_study_rooms]: ').strip() or 'campus_study_rooms'
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            print('Invalid port: enter a number between 1 and 65535.', file=sys.stderr)
+            return 2
+        password = getpass.getpass('MySQL password (hidden): ')
+        config = {'host': host, 'port': port, 'username': user, 'password': password, 'database': database}
+    app = create_app({'DATABASE_URL': mysql_url(config['host'], config['port'], config['username'], config['password'], config['database']), 'AUTO_INIT_DEMO': False})
     engine = app.extensions['study_engine']
     try:
         with engine.connect() as conn:
             version = conn.execute(text('SELECT VERSION()')).scalar_one()
             selected = conn.execute(text('SELECT DATABASE()')).scalar_one()
         print(f'Connected to database {selected}; server version: {version}')
+        if new_config:
+            save_config(config)
+            print('MySQL settings saved locally for future runs.')
         if args.action == 'init':
             Base.metadata.create_all(engine)
             print('Missing tables created. Existing tables were not migrated or reset.')
@@ -75,6 +108,11 @@ def main(argv=None):
     except SQLAlchemyError as exc:
         # Driver errors may contain connection parameters, so do not print the exception.
         print(f'MySQL operation failed ({type(exc).__name__}). Check server, credentials, database name and privileges.', file=sys.stderr)
+        if not new_config:
+            print('To update saved settings, run: python mysql_tool.py configure', file=sys.stderr)
+        return 1
+    except OSError:
+        print('Could not save local MySQL settings. Check access to the instance folder.', file=sys.stderr)
         return 1
     finally:
         engine.dispose()

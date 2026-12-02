@@ -1,5 +1,5 @@
 if __name__ == '__main__':
-    # Prompt once in a terminal, initialize missing MySQL tables and start the app.
+    # Configure once, initialize missing MySQL tables and start the app.
     from mysql_tool import main
     raise SystemExit(main(['start']))
 else:

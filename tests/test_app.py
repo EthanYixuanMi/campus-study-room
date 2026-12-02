@@ -200,6 +200,30 @@ class StudyRoomTests(unittest.TestCase):
         self.assertEqual(url.port, 3307)
         self.assertEqual(url.drivername, 'mysql+pymysql')
 
+    def test_mysql_local_config_roundtrip_and_validation(self):
+        from mysql_tool import load_config, save_config
+        path = Path(self.temp.name) / 'instance' / 'mysql_config.json'
+        config = {'host': '127.0.0.1', 'port': 3307, 'username': 'root', 'password': 'p@ss:/word', 'database': 'campus_study_rooms'}
+        self.assertIsNone(load_config(path))
+        save_config(config, path)
+        self.assertEqual(load_config(path), config)
+        path.write_text('{broken', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            load_config(path)
+
+    def test_saved_mysql_settings_skip_prompts(self):
+        from unittest.mock import MagicMock, patch
+        import mysql_tool
+        config = {'host': 'localhost', 'port': 3307, 'username': 'root', 'password': 'secret', 'database': 'rooms'}
+        fake_app = MagicMock()
+        engine = MagicMock()
+        fake_app.extensions = {'study_engine': engine, 'study_sessions': object()}
+        conn = engine.connect.return_value.__enter__.return_value
+        conn.execute.return_value.scalar_one.side_effect = ['8.0', 'rooms']
+        with patch.object(mysql_tool, 'load_config', return_value=config), patch.object(mysql_tool, 'create_app', return_value=fake_app), patch.object(mysql_tool, 'prepare_database', return_value=False), patch('builtins.input', side_effect=AssertionError('unexpected input')), patch.object(mysql_tool.getpass, 'getpass', side_effect=AssertionError('unexpected password prompt')):
+            self.assertEqual(mysql_tool.main(['start']), 0)
+            fake_app.run.assert_called_once()
+
     def test_integrated_setup_preserves_existing_data(self):
         from mysql_tool import prepare_database
         from sqlalchemy import func
