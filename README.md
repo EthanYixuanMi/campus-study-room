@@ -139,3 +139,24 @@ python -m unittest discover -s tests -v
 ## 7. 学生端使用流程
 
 首页选择日期、时间、楼宇和人数，也可点击房间卡片中的“查看时间表”，先查看当天开放时间及已预约时段，再选择时间进入确认页。时间表不显示其他预约人的姓名。我的预约区分即将开始、进行中、已结束和已取消；登录后可以在顶部“修改密码”，需验证当前密码。管理员可在工作台的 buildings 表中编辑楼宇资料。
+
+## 8. MySQL 交互式连接工具
+
+先在 MySQL Workbench 中创建空数据库（只需一次）：
+
+```sql
+CREATE DATABASE campus_study_rooms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+在 PyCharm 的 Terminal 打开项目目录，使用与项目相同的 Python 解释器安装 `requirements.txt`，然后执行：
+
+```powershell
+python mysql_tool.py check
+python mysql_tool.py init
+python mysql_tool.py seed
+python mysql_tool.py run
+```
+
+每个命令都会询问 host、port、用户名、数据库名及密码；按 Enter 可接受方括号中的默认值。密码输入不会回显，也不会保存到代码或配置文件中。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
+
+这些操作需要本机 MySQL 服务及你自己的账号和密码。若出现连接错误，请核对服务是否启动、端口、账号密码及目标数据库是否已创建；不要把密码发给别人。

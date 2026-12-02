@@ -192,6 +192,14 @@ class StudyRoomTests(unittest.TestCase):
         statement = str(select(Room).where(Room.id == 1).with_for_update().compile(dialect=dialect))
         self.assertIn('FOR UPDATE', statement)
 
+    def test_mysql_connection_url_preserves_special_password_characters(self):
+        from sqlalchemy.engine import make_url
+        from mysql_tool import mysql_url
+        url = make_url(mysql_url('localhost', 3307, 'student', 'p@ss:/word', 'campus_study_rooms'))
+        self.assertEqual(url.password, 'p@ss:/word')
+        self.assertEqual(url.port, 3307)
+        self.assertEqual(url.drivername, 'mysql+pymysql')
+
     def test_concurrent_bookings_do_not_overlap_in_sqlite(self):
         factory=self.app.extensions['study_sessions']
         with factory() as db:
