@@ -22,13 +22,19 @@ def mysql_url(host, port, username, password, database):
                       query={'charset': 'utf8mb4'}).render_as_string(hide_password=False)
 
 
-def main():
+def prepare_database(engine, factory):
+    """Create missing tables, then seed only when every project table is empty."""
+    Base.metadata.create_all(engine)
+    return seed_demo(factory)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description='Connect the booking app to an existing MySQL database.')
-    parser.add_argument('action', choices=['check', 'init', 'seed', 'run'],
-                        help='check connection, create missing tables, seed an empty database, or run the app')
-    args = parser.parse_args()
+    parser.add_argument('action', choices=['check', 'init', 'seed', 'run', 'start'],
+                        help='check, initialize, seed, run, or initialize and run')
+    args = parser.parse_args(argv)
     host = input('MySQL host [127.0.0.1]: ').strip() or '127.0.0.1'
-    port_text = input('MySQL port [3306]: ').strip() or '3306'
+    port_text = input('MySQL port [3307]: ').strip() or '3307'
     user = input('MySQL username [root]: ').strip() or 'root'
     database = input('Existing database name [campus_study_rooms]: ').strip() or 'campus_study_rooms'
     try:
@@ -59,7 +65,10 @@ def main():
             for name in sorted(Base.metadata.tables):
                 print(f'{name}: {"present" if name in existing else "missing"}')
             print('Presence does not verify schema compatibility; compare an existing schema separately.')
-        elif args.action == 'run':
+        elif args.action in ('run', 'start'):
+            if args.action == 'start':
+                seeded = prepare_database(engine, app.extensions['study_sessions'])
+                print('Tables ready. ' + ('Demo data inserted.' if seeded else 'Existing data preserved; no demo data inserted.'))
             print('Opening http://127.0.0.1:5000/ (local development server).')
             app.run(host='127.0.0.1', port=5000, debug=False, use_reloader=False)
         return 0

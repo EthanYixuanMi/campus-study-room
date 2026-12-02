@@ -200,6 +200,31 @@ class StudyRoomTests(unittest.TestCase):
         self.assertEqual(url.port, 3307)
         self.assertEqual(url.drivername, 'mysql+pymysql')
 
+    def test_integrated_setup_preserves_existing_data(self):
+        from mysql_tool import prepare_database
+        from sqlalchemy import func
+        engine = self.app.extensions['study_engine']
+        factory = self.app.extensions['study_sessions']
+        with factory() as db:
+            original = db.scalar(select(func.count()).select_from(Reservation))
+        self.assertFalse(prepare_database(engine, factory))
+        with factory() as db:
+            self.assertEqual(db.scalar(select(func.count()).select_from(Reservation)), original)
+
+    def test_integrated_setup_seeds_an_empty_database(self):
+        from mysql_tool import prepare_database
+        from studyroom.db import create_database
+        from sqlalchemy import func
+        engine, factory = create_database('sqlite:///:memory:')
+        try:
+            self.assertTrue(prepare_database(engine, factory))
+            self.assertFalse(prepare_database(engine, factory))
+            with factory() as db:
+                self.assertGreaterEqual(db.scalar(select(func.count()).select_from(User)), 3)
+                self.assertGreaterEqual(db.scalar(select(func.count()).select_from(Reservation)), 3)
+        finally:
+            engine.dispose()
+
     def test_concurrent_bookings_do_not_overlap_in_sqlite(self):
         factory=self.app.extensions['study_sessions']
         with factory() as db:

@@ -1,6 +1,6 @@
 # CPS 3740 校园自习室预约系统
 
-这是一个使用 **Python + Flask + SQLAlchemy + MySQL** 的课程项目框架，界面支持英文和中文。为便于第一次打开，默认使用本地 SQLite 演示库；切换到 MySQL 后，业务代码不需要改动。
+这是一个使用 **Python + Flask + SQLAlchemy + MySQL** 的课程项目框架，界面支持英文和中文。直接运行 `run.py` 时会交互连接 MySQL、初始化缺失表并启动；Flask CLI 未设置 `DATABASE_URL` 时仍可使用 SQLite 演示库。
 
 ## 1. 在 PyCharm 中直接运行
 
@@ -11,10 +11,10 @@
    python -m pip install -r requirements.txt
    ```
 
-3. 右键项目根目录的 `run.py`，选择 **Run 'run'**。
-4. 在浏览器打开 `http://127.0.0.1:5000/`。右上角可以切换中文。
+3. 在 PyCharm 的 Terminal 中运行 `python run.py`，按提示输入 MySQL 连接信息；本机 MySQL81 的默认端口为 `3307`。密码只在本次运行保存在内存中。
+4. 系统会创建不存在的表；只有五张表全部为空时才加入演示数据，然后在浏览器打开 `http://127.0.0.1:5000/`。右上角可以切换中文。
 
-首次运行且没有设置 `DATABASE_URL` 时，程序会在项目的 `instance/study_rooms.sqlite3` 创建 SQLite 演示库并插入示例数据。重新运行不会覆盖已有数据。SQLite 只是方便本机演示，课程最终数据库可按下一节切换至 MySQL。
+目标 MySQL 数据库需要预先创建，例如 `campus_study_rooms`。程序不会覆盖已有数据，也不会迁移已有表结构。使用 Flask CLI 且没有设置 `DATABASE_URL` 时，会使用本地 `instance/study_rooms.sqlite3` 演示库。
 
 演示账号仅供本地测试：
 
@@ -70,7 +70,7 @@ python -m flask --app run:app init-db
 python -m flask --app run:app seed-demo
 ```
 
-把上面的占位值替换成你自己的值。`init-db` 创建不存在的表，不会迁移或重置已有表；`seed-demo` 只在五张表都为空时添加测试数据，数据库非空时不会覆盖数据。之后运行 `run.py`，页面顶部应显示 `Database: MySQL`。
+把上面的占位值替换成你自己的值。`init-db` 创建不存在的表，不会迁移或重置已有表；`seed-demo` 只在五张表都为空时添加测试数据，数据库非空时不会覆盖数据。之后可运行 `python run.py` 输入 MySQL 连接信息，页面顶部应显示 `Database: MySQL`。
 
 如果不需要演示账号，可跳过 `seed-demo`，并使用交互命令创建管理员：
 
@@ -157,6 +157,10 @@ python mysql_tool.py seed
 python mysql_tool.py run
 ```
 
-每个命令都会询问 host、port、用户名、数据库名及密码；按 Enter 可接受方括号中的默认值。密码输入不会回显，也不会保存到代码或配置文件中。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
+每个命令都会询问 host、port、用户名、数据库名及密码；当前默认端口为本机 MySQL81 的 3307。按 Enter 可接受方括号中的默认值。密码输入不会回显，也不会保存到代码或配置文件中。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
 
 这些操作需要本机 MySQL 服务及你自己的账号和密码。若出现连接错误，请核对服务是否启动、端口、账号密码及目标数据库是否已创建；不要把密码发给别人。
+
+## 9. 一次启动并初始化 MySQL
+
+在项目目录的 PyCharm Terminal 运行 `python run.py`，输入连接信息（本机端口默认 3307）及密码。程序先检查连接，再创建缺失表；若五张表全部为空则添加演示数据，然后启动网页。已有记录不会覆盖；已有表结构不会自动迁移。数据库本身须提前创建。请使用 Terminal 输入密码；部分 PyCharm 运行窗口不支持隐藏密码输入。
