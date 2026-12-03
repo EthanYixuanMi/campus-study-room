@@ -131,9 +131,9 @@ python -m unittest discover -s tests -v
 
 新建空演示数据库时有 3 位用户、3 条预约；已存在的数据库不会自动添加记录或修改结构。已有数据库需另行迁移并核对数据，不要直接假定模型修改已生效。
 
-- `database/course_queries.sql`：IN、BETWEEN、LIKE；UNION、INTERSECT、EXCEPT；5 个外连接；嵌套查询和 GROUP BY/HAVING。MySQL 的 EXCEPT 对应集合差，INTERSECT/EXCEPT 需要 MySQL 8.0.31 或以上。
+- `database/course_queries.sql`：IN、BETWEEN、LIKE；UNION、INTERSECT、EXCEPT；3 个主要连接查询（其中 2 个外连接）及额外示例；嵌套查询和 GROUP BY/HAVING。MySQL 的 EXCEPT 对应集合差，INTERSECT/EXCEPT 需要 MySQL 8.0.31 或以上。
 - `database/course_objects.sql`：两个数据库视图、一个游标存储过程和一个插入触发器。在初始化后的 MySQL 数据库中使用 Workbench 运行，需相应建对象权限；过程和触发器已存在时不要重复运行，避免覆盖既有对象。触发器检查同日和时间顺序，并不单独提供并发防重，预约冲突仍由应用事务和房间锁处理。
-- 原评分标准写了“三个连接查询，其中五个外连接”，数字相互矛盾，本项目提供五个外连接示例，最终解释需向老师确认。
+- 老师已更正连接查询要求：共 3 个连接查询，其中 2 个是外连接。脚本中已将对应的 3 条单独标注。
 - 脚本尚未在目标 MySQL 数据库运行验证；课程要求的逐条查询截图、Word 文档及每表可编辑表单尚未完成。提交前应在实际 MySQL 实例验证并记录结果，检查各表记录数量，完成截图及文档。
 
 ## 7. 学生端使用流程

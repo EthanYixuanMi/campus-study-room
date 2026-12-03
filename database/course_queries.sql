@@ -13,10 +13,16 @@ INTERSECT SELECT user_id FROM reservations WHERE status = 'active';
 SELECT id AS user_id FROM users WHERE role = 'student'
 EXCEPT SELECT user_id FROM reservations WHERE status = 'active';
 
--- 3. Five outer joins (the assignment's requested totals contradict each other).
+-- 3. Three join queries: one inner join and two outer joins, as corrected.
+-- 3a. Inner join: rooms and their buildings.
+SELECT b.name, r.room_number FROM buildings b JOIN rooms r ON r.building_id=b.id;
+-- 3b. Left outer join: buildings, including buildings without rooms.
 SELECT b.name, r.room_number FROM buildings b LEFT JOIN rooms r ON r.building_id=b.id;
-SELECT r.room_number, h.weekday FROM rooms r LEFT JOIN room_hours h ON h.room_id=r.id;
+-- 3c. Left outer join: users, including users without reservations.
 SELECT u.name, x.id AS reservation_id FROM users u LEFT JOIN reservations x ON x.user_id=u.id;
+
+-- Additional outer join examples (optional).
+SELECT r.room_number, h.weekday FROM rooms r LEFT JOIN room_hours h ON h.room_id=r.id;
 SELECT r.room_number, x.id AS reservation_id FROM rooms r LEFT JOIN reservations x ON x.room_id=r.id;
 SELECT b.name, r.room_number FROM rooms r RIGHT JOIN buildings b ON b.id=r.building_id;
 
