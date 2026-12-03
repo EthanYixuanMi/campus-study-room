@@ -112,6 +112,22 @@ class StudyRoomTests(unittest.TestCase):
         self.assertNotIn(b'student@example.edu', response.data)
         self.assertEqual(self.client.get('/rooms/999999/schedule').status_code, 404)
 
+    def test_week_schedule_marks_overlaps_and_adjacent_slots(self):
+        self.login()
+        factory = self.app.extensions['study_sessions']
+        with factory() as db:
+            room_id = db.scalar(select(Room.id).where(Room.room_number == 'L101'))
+            user_id = db.scalar(select(User.id).where(User.email == 'student@example.edu'))
+        day = datetime.strptime(self.day, '%Y-%m-%d')
+        create_reservation(factory, user_id, room_id, day.replace(hour=10, minute=15), day.replace(hour=10, minute=45))
+        response = self.client.get(f'/rooms/{room_id}/schedule?day={self.day}')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('Weekly schedule', html)
+        self.assertIn('week-cell booked', html)
+        self.assertIn('start=11:00&amp;end=11:30', html)
+        self.assertNotIn(b'student@example.edu', response.data)
+
     def test_quick_slots_exclude_conflicts_and_allow_adjacent_times(self):
         self.login()
         with self.app.extensions['study_sessions']() as db:

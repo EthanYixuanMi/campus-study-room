@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from . import login_required, tr
 from .models import Building, Room, Reservation
-from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation
+from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation, slot_is_open
 
 bp = Blueprint('views', __name__)
 
@@ -37,13 +37,38 @@ def room_schedule(room_id):
         room = db.scalar(select(Room).where(Room.id == room_id).options(joinedload(Room.building), selectinload(Room.hours)))
         if room is None:
             abort(404)
-        bookings = db.scalars(select(Reservation).where(
+        monday = selected - timedelta(days=selected.weekday())
+        week_end = monday + timedelta(days=7)
+        week_bookings = db.scalars(select(Reservation).where(
             Reservation.room_id == room_id, Reservation.status == 'active',
-            Reservation.start_at < selected + timedelta(days=1), Reservation.end_at > selected
+            Reservation.start_at < week_end, Reservation.end_at > monday
         ).order_by(Reservation.start_at)).all()
+        bookings = [b for b in week_bookings if b.start_at < selected + timedelta(days=1) and b.end_at > selected]
         rule = next((h for h in room.hours if h.weekday == selected.weekday()), None)
         slots = available_slots(room, selected.date(), bookings)
-        return render_template('schedule.html', room=room, day=day, bookings=bookings, rule=rule, slots=slots)
+        days = [monday + timedelta(days=i) for i in range(7)]
+        now = datetime.now()
+        rows = []
+        for step in range(48):
+            minute = step * 30
+            cells = []
+            for date in days:
+                start = date + timedelta(minutes=minute)
+                end = start + timedelta(minutes=30)
+                overlaps = [b for b in week_bookings if b.start_at < end and b.end_at > start]
+                if overlaps:
+                    state = 'booked'
+                elif end.date() != start.date() or not slot_is_open(room, start, end):
+                    state = 'closed'
+                elif start < now:
+                    state = 'past'
+                else:
+                    state = 'free'
+                cells.append({'state': state, 'start': start, 'end': end})
+            rows.append({'time': f'{minute // 60:02d}:{minute % 60:02d}', 'cells': cells})
+        return render_template('schedule.html', room=room, day=day, bookings=bookings, rule=rule, slots=slots,
+                               week_days=days, week_rows=rows, previous_week=(monday-timedelta(days=7)).strftime('%Y-%m-%d'),
+                               next_week=week_end.strftime('%Y-%m-%d'))
 
 
 def problem(code):
