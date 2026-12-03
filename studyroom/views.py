@@ -20,7 +20,18 @@ def campus_spaces():
         {'name': 'SLAC 6F', 'floor': '6F', 'detail_en': 'Library; study rooms in southwest area', 'detail_zh': '图书馆；西南侧设研习室', 'image': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/inline-images/%E7%A0%94%E4%B9%A0%E5%AE%A4_0.jpg'},
         {'name': 'GHKH D202', 'floor': 'D202', 'detail_en': 'Design Library', 'detail_zh': '葛和凯楼设计图书馆', 'image': None},
     ]
-    return render_template('campus_spaces.html', spaces=spaces)
+    floors = {
+        'B1': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-09/bf.png',
+        '2F': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2026-06/erlou.png',
+        '3F': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2026-06/sanlou.png',
+        '4F': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-09/4f.png',
+        '5F': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2026-11/5lou.png',
+        '6F': 'https://library.wku.edu.cn/sites/library.prod.dpmgr.wku.edu.cn/files/2025-09/6f.png',
+    }
+    floor = request.args.get('floor', '3F')
+    if floor not in floors:
+        abort(404)
+    return render_template('campus_spaces.html', spaces=spaces, floors=floors, selected_floor=floor)
 
 
 @bp.get('/rooms/<int:room_id>/schedule')

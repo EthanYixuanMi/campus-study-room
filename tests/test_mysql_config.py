@@ -6,6 +6,20 @@ from mysql_tool import mysql_url
 
 
 class MySQLConfigurationTests(unittest.TestCase):
+    def test_campus_floor_switch_and_card_links(self):
+        app = create_app({'TESTING': True, 'SECRET_KEY': 'test-only',
+                          'DATABASE_URL': 'mysql+pymysql://ignored:ignored@127.0.0.1:3307/ignored'})
+        try:
+            client = app.test_client()
+            for floor in ('B1', '2F', '3F', '4F', '5F', '6F'):
+                response = client.get('/campus-spaces?floor=' + floor)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(('SLAC · ' + floor).encode(), response.data)
+                self.assertIn(('floor=' + floor + '#floor-plan').encode(), response.data)
+            self.assertEqual(client.get('/campus-spaces?floor=invalid').status_code, 404)
+        finally:
+            app.extensions['study_engine'].dispose()
+
     def test_requires_database_url(self):
         with self.assertRaises(RuntimeError):
             create_app({'DATABASE_URL': None})
