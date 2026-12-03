@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock
 from sqlalchemy.engine import make_url
 from studyroom import create_app
 from studyroom.db import create_database
@@ -17,6 +18,24 @@ class MySQLConfigurationTests(unittest.TestCase):
                 self.assertIn(('SLAC · ' + floor).encode(), response.data)
                 self.assertIn(('floor=' + floor + '#floor-plan').encode(), response.data)
             self.assertEqual(client.get('/campus-spaces?floor=invalid').status_code, 404)
+        finally:
+            app.extensions['study_engine'].dispose()
+
+    def test_map_room_links_only_use_configured_available_rooms(self):
+        app = create_app({'TESTING': True, 'SECRET_KEY': 'test-only',
+                          'DATABASE_URL': 'mysql+pymysql://ignored:ignored@127.0.0.1:3307/ignored'})
+        session = MagicMock()
+        room = MagicMock(id=42, room_number='604B')
+        session.scalars.return_value.all.return_value = [room]
+        factory = MagicMock()
+        factory.return_value.__enter__.return_value = session
+        app.extensions['study_sessions'] = factory
+        try:
+            client = app.test_client()
+            response = client.get('/campus-spaces/floor-rooms/6F')
+            self.assertEqual(response.get_json(), {'rooms': [{'name': '604B', 'url': '/rooms/42/schedule'}]})
+            self.assertEqual(client.get('/campus-spaces/floor-rooms/B1').get_json(), {'rooms': []})
+            self.assertEqual(client.get('/campus-spaces/floor-rooms/invalid').status_code, 404)
         finally:
             app.extensions['study_engine'].dispose()
 

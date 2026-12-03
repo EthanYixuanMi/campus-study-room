@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from . import login_required, tr
@@ -7,6 +7,22 @@ from .models import Building, Room, Reservation
 from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation, slot_is_open, RESOURCE_CATEGORIES, RESOURCE_GROUPS, resource_category, matches_category
 
 bp = Blueprint('views', __name__)
+
+
+@bp.get('/campus-spaces/floor-rooms/<floor>')
+def floor_rooms(floor):
+    # Only known numeric room floors have booking entries in this system.
+    floor_number = {'3F': '3', '4F': '4', '5F': '5', '6F': '6'}.get(floor)
+    if floor not in ('B1', '2F', '3F', '4F', '5F', '6F'):
+        abort(404)
+    if not floor_number:
+        return jsonify(rooms=[])
+    with current_app.extensions['study_sessions']() as db:
+        rows = db.scalars(select(Room).join(Building).where(
+            Building.code == 'SLAC', Room.floor.in_((floor_number, floor)), Room.is_available.is_(True)
+        ).order_by(Room.room_number)).all()
+        return jsonify(rooms=[{'name': room.room_number,
+                               'url': url_for('views.room_schedule', room_id=room.id)} for room in rows])
 
 
 @bp.get('/campus-spaces')
