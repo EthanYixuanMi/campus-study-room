@@ -40,11 +40,21 @@ def slot_is_open(room, start_at, end_at):
 
 RESOURCE_CATEGORIES = {'discussion': 'Discussion room', 'meeting': 'Meeting room',
                        'study': 'Study room', 'art': 'Public art classroom'}
+RESOURCE_GROUPS = ('slac_rooms', 'slac_study', 'art', 'other')
 
 
 def resource_category(room):
     features = {item.strip().casefold() for item in room.features.split(',')}
     return next((key for key, tag in RESOURCE_CATEGORIES.items() if tag.casefold() in features), 'other')
+
+
+def matches_category(room, category):
+    kind = resource_category(room)
+    if category == 'slac_rooms':
+        return room.building.code == 'SLAC' and kind in ('discussion', 'meeting')
+    if category == 'slac_study':
+        return room.building.code == 'SLAC' and kind == 'study'
+    return kind == category
 
 
 def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_only=False, feature='', category=''):
@@ -60,7 +70,7 @@ def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_o
     for room in rooms:
         if feature and feature.casefold() not in room.features.casefold():
             continue
-        if category and resource_category(room) != category:
+        if category and not matches_category(room, category):
             continue
         status = 'closed' if not slot_is_open(room, start_at, end_at) else ('booked' if room.id in occupied else 'available')
         if not available_only or status == 'available':

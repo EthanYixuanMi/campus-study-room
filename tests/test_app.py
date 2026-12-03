@@ -44,7 +44,7 @@ class StudyRoomTests(unittest.TestCase):
     def test_home_search_and_validation(self):
         result=self.visit()
         self.assertEqual(result.status_code,200)
-        self.assertIn(b'L101',result.data)
+        self.assertIn(b'Choose a resource', result.data)
         q=urlencode({'day':self.day,'start':'10:00','end':'11:00','capacity':'8'})
         result=self.client.get('/?'+q)
         self.assertIn(b'L310',result.data)
@@ -316,6 +316,19 @@ class StudyRoomTests(unittest.TestCase):
         html = self.client.get('/?' + query).get_data(as_text=True)
         self.assertIn('402', html)
         self.assertNotIn('109-Piano 1', html)
+
+    def test_category_landing_and_group_navigation(self):
+        from studyroom.services import add_campus_demo_buildings
+        add_campus_demo_buildings(self.app.extensions['study_sessions'])
+        home = self.client.get('/').get_data(as_text=True)
+        self.assertIn('category=slac_rooms', home)
+        self.assertIn('category=slac_study', home)
+        rooms = self.client.get('/?category=slac_rooms').get_data(as_text=True)
+        self.assertIn('402', rooms)
+        self.assertNotIn('604A', rooms)
+        studies = self.client.get('/?category=slac_study').get_data(as_text=True)
+        self.assertIn('604A', studies)
+        self.assertNotIn('109-Piano 1', studies)
 
     def test_integrated_setup_seeds_an_empty_database(self):
         from mysql_tool import prepare_database
