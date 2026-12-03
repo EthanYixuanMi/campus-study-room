@@ -1,6 +1,6 @@
 # CPS 3740 校园自习室预约系统
 
-这是一个使用 **Python + Flask + SQLAlchemy + MySQL** 的课程项目框架，界面支持英文和中文。直接运行 `run.py` 时会交互连接 MySQL、初始化缺失表并启动；Flask CLI 未设置 `DATABASE_URL` 时仍可使用 SQLite 演示库。
+这是一个使用 **Python + Flask + SQLAlchemy + MySQL** 的课程项目框架，界面支持英文和中文。直接运行 `run.py` 时会交互连接 MySQL、初始化缺失表并启动；应用只使用 MySQL；Flask CLI 可以使用已保存的本机连接配置或环境变量 `DATABASE_URL`。
 
 ## 1. 在 PyCharm 中直接运行
 
@@ -14,7 +14,7 @@
 3. 在 PyCharm 的 Terminal 中运行 `python run.py`，按提示输入 MySQL 连接信息；本机 MySQL81 的默认端口为 `3307`。首次输入的连接信息会保存在本机忽略的配置文件中，之后启动无需再次输入。
 4. 系统会创建不存在的表；只有五张表全部为空时才加入演示数据，然后在浏览器打开 `http://127.0.0.1:5000/`。右上角可以切换中文。
 
-目标 MySQL 数据库需要预先创建，例如 `campus_study_rooms`。程序不会覆盖已有数据，也不会迁移已有表结构。使用 Flask CLI 且没有设置 `DATABASE_URL` 时，会使用本地 `instance/study_rooms.sqlite3` 演示库。
+目标 MySQL 数据库需要预先创建，例如 `campus_study_rooms`。程序不会覆盖已有数据，也不会迁移已有表结构。使用 Flask CLI 时可使用已保存的 MySQL 配置，或设置 `DATABASE_URL`。
 
 演示账号仅供本地测试：
 
@@ -89,7 +89,7 @@ python -m flask --app run:app create-staff
 - 创建预约、查看自己的预约历史和取消自己的预约。
 - 管理员添加楼宇、添加/编辑房间、设置每个房间每周开放时间、查看与取消预约、查看各房间预约次数及小时数。
 - 预约冲突使用半开区间：已有预约的开始时间 `<` 新预约结束时间，且已有预约的结束时间 `>` 新预约开始时间时才冲突；相邻时段允许预约。
-- MySQL 使用 InnoDB 事务和房间行锁，锁定房间后再次检查冲突并写入；管理员修改房间状态或开放时间、取消预约也遵循同一房间锁定协议。SQLite 本地演示使用 `BEGIN IMMEDIATE` 串行化写入。
+- MySQL 使用 InnoDB 事务和房间行锁，锁定房间后再次检查冲突并写入；管理员修改房间状态或开放时间、取消预约也遵循同一房间锁定协议。
 - 五张表：`users`、`buildings`、`rooms`、`room_hours`、`reservations`。四种主要关系分别是楼宇到房间、房间到开放时间、用户到预约、房间到预约。
 
 时间按运行服务器的本地时区解释；原型不包含邮件通知、跨时区处理或外网部署。Flask 自带服务器只用于本地课程开发；演示密码不用于真实环境。正式部署需要使用 HTTPS、独立密钥、正式 WSGI 服务和额外安全配置。
@@ -123,7 +123,7 @@ campus_study_room/
 python -m unittest discover -s tests -v
 ```
 
-测试使用临时 SQLite 数据库，不修改你的正式数据库。当前验证覆盖注册、密码哈希、登录权限、CSRF、筛选、预约重叠、取消权限、管理员操作和双线程同时预约。
+测试仅使用 MySQL，并创建随机命名的临时测试数据库，不使用项目正式数据库。设置 `TEST_MYSQL_ADMIN_URL` 后运行；测试账号需要 CREATE/DROP DATABASE 权限。测试只删除它自己创建的 `study_test_` 开头的数据库。若未设置该变量，数据库集成测试会跳过，不代表通过。
 
 ## 6. 课程项目补充与角色
 
@@ -157,7 +157,7 @@ python mysql_tool.py seed
 python mysql_tool.py run
 ```
 
-第一次设置时会询问 host、port、用户名、数据库名及密码；当前默认端口为本机 MySQL81 的 3307。按 Enter 可接受方括号中的默认值。连接成功后，配置会保存在本机 `instance/mysql_config.json`；密码以明文保存，该目录已排除在 GitHub 之外。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；演示数据库的预约不会自动复制到 MySQL。
+第一次设置时会询问 host、port、用户名、数据库名及密码；当前默认端口为本机 MySQL81 的 3307。按 Enter 可接受方括号中的默认值。连接成功后，配置会保存在本机 `instance/mysql_config.json`；密码以明文保存，该目录已排除在 GitHub 之外。MySQL 账号必须有连接目标数据库的权限；`init` 还需要建表权限。`check` 检查连接、版本和表是否存在，不检查旧表与模型是否完全兼容。`init` 只创建缺失的表，不修改旧表结构；`seed` 仅在项目五张表均为空时插入演示数据，不覆盖已有记录。`run` 使用 MySQL 启动本机服务，关闭终端后服务停止；其他数据库的预约不会自动复制到 MySQL。
 
 这些操作需要本机 MySQL 服务及你自己的账号和密码。若出现连接错误，请核对服务是否启动、端口、账号密码及目标数据库是否已创建；不要把密码发给别人。
 
@@ -178,3 +178,13 @@ python mysql_tool.py run
 ## 12. 资源类别
 
 首页可以筛选讨论室、会议室、研习室、公共艺术教室及其他资源。类别目前通过房间的设施标签识别；管理员可在编辑房间时保留相应英文标签（`Discussion room`、`Meeting room`、`Study room`、`Public art classroom`）。艺术教室参考学校预约系统截图录入 A.C. 109-Piano 1、A.C. 110-Piano 2 和二号食堂 312-Dance Room；A.C. 的完整楼宇名称未在截图中给出。艺术教室默认容量和时间均为演示占位，实际数据需要管理员核实。截图提到的预约和取消限制仅作提示，本系统没有实现学校门禁或自动执行这些规则。
+
+### MySQL 测试
+
+在本机已保存 MySQL 连接配置后，可在项目目录运行：
+
+```powershell
+python run_mysql_tests.py
+```
+
+测试会以 `study_test_` 加随机标识创建临时数据库，结束后删除自己创建的临时数据库。MySQL 账号需有创建和删除数据库权限；项目的 `campus_study_rooms` 不会被重置。直接运行 unittest 而不设置 `TEST_MYSQL_ADMIN_URL` 时，数据库测试会显示跳过。

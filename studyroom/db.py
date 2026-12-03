@@ -1,22 +1,10 @@
-from pathlib import Path
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 
 def create_database(url):
-    options = {'pool_pre_ping': True}
-    if url.startswith('sqlite:'):
-        options['connect_args'] = {'timeout': 15, 'check_same_thread': False}
-        if url in ('sqlite://', 'sqlite:///:memory:'):
-            options['poolclass'] = StaticPool
-    else:
-        options['pool_recycle'] = 1800
-    engine = create_engine(url, **options)
-    if engine.dialect.name == 'sqlite':
-        @event.listens_for(engine, 'connect')
-        def enable_foreign_keys(connection, _):
-            cursor = connection.cursor()
-            cursor.execute('PRAGMA foreign_keys=ON')
-            cursor.close()
+    if make_url(url).drivername != 'mysql+pymysql':
+        raise ValueError('This application requires a mysql+pymysql DATABASE_URL.')
+    engine = create_engine(url, pool_pre_ping=True, pool_recycle=1800)
     return engine, sessionmaker(bind=engine, expire_on_commit=False)

@@ -3,6 +3,12 @@ if __name__ == '__main__':
     from mysql_tool import main
     raise SystemExit(main(['start']))
 else:
-    # Retain the Flask CLI entry point and its existing DATABASE_URL configuration.
+    import os
     from studyroom import create_app
-    app = create_app()
+    from mysql_tool import load_config, mysql_url
+    config = load_config() if not os.environ.get('DATABASE_URL') else None
+    if config:
+        url = mysql_url(config['host'], config['port'], config['username'], config['password'], config['database'])
+        app = create_app({'DATABASE_URL': url})
+    else:
+        app = create_app()

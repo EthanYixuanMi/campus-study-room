@@ -96,11 +96,8 @@ def available_slots(room, day, bookings, now=None):
 
 
 def _locked_room(db, room_id):
-    # SQLite has no SELECT FOR UPDATE: serialize writers before checking overlap.
     # MySQL/InnoDB locks the room row. All reservation and availability writers
     # in this application acquire this same lock before making a change.
-    if db.get_bind().dialect.name == 'sqlite':
-        db.connection().exec_driver_sql('BEGIN IMMEDIATE')
     return db.scalar(select(Room).where(Room.id == room_id).with_for_update())
 
 
@@ -176,7 +173,7 @@ def cancel_reservation(factory, booking_id, actor_id, is_staff):
             if initial is None:
                 raise BookingError('notfound')
             room_id = initial.room_id
-            # End the read transaction before acquiring SQLite's write lock.
+            # End the initial read transaction before acquiring the room lock.
             db.rollback()
             _locked_room(db, room_id)
             booking = db.get(Reservation, booking_id)

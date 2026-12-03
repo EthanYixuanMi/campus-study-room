@@ -1,12 +1,14 @@
 import os
 import tempfile
 import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from urllib.parse import urlencode
-from sqlalchemy import select
+from sqlalchemy import select, create_engine, text
+from sqlalchemy.engine import make_url
 from werkzeug.security import check_password_hash
 from studyroom import create_app
 from studyroom.models import Base, User, Room, Reservation
@@ -15,9 +17,19 @@ from studyroom.services import BookingError, create_reservation, seed_demo
 
 class StudyRoomTests(unittest.TestCase):
     def setUp(self):
+        admin_url = os.environ.get('TEST_MYSQL_ADMIN_URL')
+        if not admin_url:
+            self.skipTest('Set TEST_MYSQL_ADMIN_URL to a MySQL account allowed to create disposable test databases.')
+        parsed = make_url(admin_url)
+        if parsed.drivername != 'mysql+pymysql':
+            raise ValueError('TEST_MYSQL_ADMIN_URL must use mysql+pymysql')
         self.temp = tempfile.TemporaryDirectory()
-        path = (Path(self.temp.name) / 'test.sqlite').as_posix()
-        self.app = create_app({'TESTING': True, 'SECRET_KEY': 'test-only', 'DATABASE_URL': 'sqlite:///' + path, 'AUTO_INIT_DEMO': False})
+        self.test_db_name = 'study_test_' + uuid.uuid4().hex
+        self.admin_engine = create_engine(parsed.set(database=None), isolation_level='AUTOCOMMIT')
+        with self.admin_engine.connect() as conn:
+            conn.execute(text(f'CREATE DATABASE `{self.test_db_name}` CHARACTER SET utf8mb4'))
+        self.addCleanup(self.cleanup_database)
+        self.app = create_app({'TESTING': True, 'SECRET_KEY': 'test-only', 'DATABASE_URL': parsed.set(database=self.test_db_name).render_as_string(hide_password=False)})
         Base.metadata.create_all(self.app.extensions['study_engine'])
         self.assertTrue(seed_demo(self.app.extensions['study_sessions']))
         self.client = self.app.test_client()
@@ -26,6 +38,12 @@ class StudyRoomTests(unittest.TestCase):
     def tearDown(self):
         self.app.extensions['study_engine'].dispose()
         self.temp.cleanup()
+
+    def cleanup_database(self):
+        # The identifier is generated locally and was created by this test.
+        with self.admin_engine.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS `{self.test_db_name}`'))
+        self.admin_engine.dispose()
 
     def csrf(self, client=None):
         client = client or self.client
@@ -332,19 +350,18 @@ class StudyRoomTests(unittest.TestCase):
 
     def test_integrated_setup_seeds_an_empty_database(self):
         from mysql_tool import prepare_database
-        from studyroom.db import create_database
         from sqlalchemy import func
-        engine, factory = create_database('sqlite:///:memory:')
-        try:
-            self.assertTrue(prepare_database(engine, factory))
-            self.assertFalse(prepare_database(engine, factory))
-            with factory() as db:
-                self.assertGreaterEqual(db.scalar(select(func.count()).select_from(User)), 3)
-                self.assertGreaterEqual(db.scalar(select(func.count()).select_from(Reservation)), 3)
-        finally:
-            engine.dispose()
+        engine = self.app.extensions['study_engine']
+        factory = self.app.extensions['study_sessions']
+        # Only the unique database created by setUp is reset here.
+        Base.metadata.drop_all(engine)
+        self.assertTrue(prepare_database(engine, factory))
+        self.assertFalse(prepare_database(engine, factory))
+        with factory() as db:
+            self.assertGreaterEqual(db.scalar(select(func.count()).select_from(User)), 3)
+            self.assertGreaterEqual(db.scalar(select(func.count()).select_from(Reservation)), 3)
 
-    def test_concurrent_bookings_do_not_overlap_in_sqlite(self):
+    def test_concurrent_bookings_do_not_overlap_in_mysql(self):
         factory=self.app.extensions['study_sessions']
         with factory() as db:
             room_id=db.scalar(select(Room.id).where(Room.room_number=='L101'))

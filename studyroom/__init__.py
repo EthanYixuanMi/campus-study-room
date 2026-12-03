@@ -50,23 +50,18 @@ def staff_required(fn):
 def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-    default_path = Path(app.instance_path) / 'study_rooms.sqlite3'
-    default_url = 'sqlite:///' + default_path.as_posix()
     app.config.update(SECRET_KEY=os.environ.get('SECRET_KEY') or secrets.token_hex(32),
-                      DATABASE_URL=os.environ.get('DATABASE_URL') or default_url,
+                      DATABASE_URL=os.environ.get('DATABASE_URL'),
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
                       SESSION_COOKIE_SECURE=os.environ.get('SESSION_COOKIE_SECURE') == '1',
-                      AUTO_INIT_DEMO=os.environ.get('AUTO_INIT_DEMO', '1') != '0')
+                      AUTO_INIT_DEMO=False)
     if test_config:
         app.config.update(test_config)
-    fresh_demo = (app.config['AUTO_INIT_DEMO'] and app.config['DATABASE_URL'] == default_url
-                  and not default_path.exists())
+    if not app.config['DATABASE_URL']:
+        raise RuntimeError('DATABASE_URL is required. Run python run.py or configure a MySQL connection for Flask CLI.')
     engine, factory = create_database(app.config['DATABASE_URL'])
     app.extensions['study_engine'] = engine
     app.extensions['study_sessions'] = factory
-    if fresh_demo:
-        Base.metadata.create_all(engine)
-        seed_demo(factory)
     from .auth import bp as auth_bp
     from .views import bp as views_bp
     from .admin import bp as admin_bp
@@ -98,7 +93,7 @@ def create_app(test_config=None):
     def template_context():
         return {'current_user': g.get('user'), 'csrf_token': session.get('_csrf_token', ''),
                 '_': tr, 'language': session.get('lang', 'en'),
-                'database_kind': 'SQLite' if engine.dialect.name == 'sqlite' else 'MySQL'}
+                'database_kind': 'MySQL'}
 
     @app.post('/language')
     def language():
