@@ -38,7 +38,16 @@ def slot_is_open(room, start_at, end_at):
                 and rule.open_time <= start_at.time() and end_at.time() <= rule.close_time)
 
 
-def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_only=False, feature=''):
+RESOURCE_CATEGORIES = {'discussion': 'Discussion room', 'meeting': 'Meeting room',
+                       'study': 'Study room', 'art': 'Public art classroom'}
+
+
+def resource_category(room):
+    features = {item.strip().casefold() for item in room.features.split(',')}
+    return next((key for key, tag in RESOURCE_CATEGORIES.items() if tag.casefold() in features), 'other')
+
+
+def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_only=False, feature='', category=''):
     stmt = select(Room).options(joinedload(Room.building), selectinload(Room.hours)).order_by(Room.room_number)
     if building_id:
         stmt = stmt.where(Room.building_id == building_id)
@@ -50,6 +59,8 @@ def search_rooms(db, start_at, end_at, building_id=None, capacity=1, available_o
     result = []
     for room in rooms:
         if feature and feature.casefold() not in room.features.casefold():
+            continue
+        if category and resource_category(room) != category:
             continue
         status = 'closed' if not slot_is_open(room, start_at, end_at) else ('booked' if room.id in occupied else 'available')
         if not available_only or status == 'available':
@@ -187,6 +198,7 @@ CAMPUS_BUILDINGS = (
     ('GEH-C', '公共教学楼 C · GEH'), ('GEH-D', '公共教学楼 D · GEH'),
     ('GHKH', '葛和凯楼 · GHKH'), ('CSMT', '理工楼 · CSMT'),
     ('CBPM', '商学院楼 · CBPM'), ('CLB', '综合实验楼 · CLB'),
+    ('AC', 'A.C.'), ('DINING2', '二号食堂 · Dining Hall 2'),
 )
 SLAC_ROOMS = (
     ('303', '3', 'Meeting room'),
@@ -203,7 +215,7 @@ def add_campus_demo_buildings(factory):
     """Add confirmed campus names without altering existing rooms or bookings."""
     added = 0
     with factory() as db:
-        slac = None
+        campus = {}
         for code, name in CAMPUS_BUILDINGS:
             building = db.scalar(select(Building).where((Building.code == code) | (Building.name == name)))
             if building is None:
@@ -211,8 +223,8 @@ def add_campus_demo_buildings(factory):
                 db.add(building)
                 db.flush()
                 added += 1
-            if code == 'SLAC':
-                slac = building
+            campus[code] = building
+        slac = campus['SLAC']
         for number, floor, kind in SLAC_ROOMS:
             existing = db.scalar(select(Room.id).where(Room.building_id == slac.id, Room.room_number == number))
             if existing is not None:
@@ -223,6 +235,18 @@ def add_campus_demo_buildings(factory):
             db.flush()
             db.add_all([RoomHours(room_id=room.id, weekday=i, open_time=time(8, 30),
                                  close_time=time(22), is_closed=False) for i in range(7)])
+        art_rooms = [('AC', '109-Piano 1', '1', 'Piano'), ('AC', '110-Piano 2', '1', 'Piano'),
+                     ('DINING2', '312-Dance Room', '3', 'Dance room')]
+        for code, number, floor, facility in art_rooms:
+            building = campus[code]
+            if db.scalar(select(Room.id).where(Room.building_id == building.id, Room.room_number == number)) is not None:
+                continue
+            room = Room(building_id=building.id, room_number=number, floor=floor, capacity=1,
+                        features='Public art classroom,' + facility + ',Example capacity and hours', is_available=True)
+            db.add(room)
+            db.flush()
+            db.add_all([RoomHours(room_id=room.id, weekday=i, open_time=time(8, 30),
+                                  close_time=time(22), is_closed=False) for i in range(7)])
         db.commit()
     return added
 

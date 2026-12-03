@@ -303,6 +303,20 @@ class StudyRoomTests(unittest.TestCase):
             self.assertEqual(db.get(Room, room_id).capacity, 8)
             self.assertIsNotNone(db.scalar(select(Building.id).where(Building.code == 'GEH-A')))
 
+    def test_category_filter_and_art_resource_import(self):
+        from studyroom.services import add_campus_demo_buildings
+        add_campus_demo_buildings(self.app.extensions['study_sessions'])
+        query = urlencode({'day': self.day, 'start': '10:00', 'end': '11:00', 'category': 'art'})
+        html = self.client.get('/?' + query).get_data(as_text=True)
+        self.assertIn('109-Piano 1', html)
+        self.assertIn('110-Piano 2', html)
+        self.assertIn('312-Dance Room', html)
+        self.assertNotIn('604A', html)
+        query = urlencode({'day': self.day, 'start': '10:00', 'end': '11:00', 'category': 'discussion'})
+        html = self.client.get('/?' + query).get_data(as_text=True)
+        self.assertIn('402', html)
+        self.assertNotIn('109-Piano 1', html)
+
     def test_integrated_setup_seeds_an_empty_database(self):
         from mysql_tool import prepare_database
         from studyroom.db import create_database

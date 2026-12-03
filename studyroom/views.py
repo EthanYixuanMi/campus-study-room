@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from . import login_required, tr
 from .models import Building, Room, Reservation
-from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation, slot_is_open
+from .services import BookingError, parse_slot, search_rooms, create_reservation, cancel_reservation, available_slots, reschedule_reservation, slot_is_open, RESOURCE_CATEGORIES, resource_category
 
 bp = Blueprint('views', __name__)
 
@@ -93,7 +93,7 @@ def index():
     data = {'day': request.args.get('day', tomorrow), 'start': request.args.get('start', '10:00'),
             'end': request.args.get('end', '11:00'), 'building': request.args.get('building', ''),
             'capacity': request.args.get('capacity', '1'), 'available_only': request.args.get('available_only') == '1',
-            'feature': request.args.get('feature', '').strip()}
+            'feature': request.args.get('feature', '').strip(), 'category': request.args.get('category', '')}
     rooms = []; error = None
     factory = current_app.extensions['study_sessions']
     with factory() as db:
@@ -102,14 +102,14 @@ def index():
             start_at, end_at = parse_slot(data['day'], data['start'], data['end'])
             building_id = int(data['building']) if data['building'] else None
             capacity = int(data['capacity'])
-            if capacity < 1 or capacity > 100 or (building_id is not None and building_id < 1) or len(data['feature']) > 100:
+            if capacity < 1 or capacity > 100 or (building_id is not None and building_id < 1) or len(data['feature']) > 100 or (data['category'] and data['category'] not in (*RESOURCE_CATEGORIES, 'other')):
                 raise ValueError
-            rooms = search_rooms(db, start_at, end_at, building_id, capacity, data['available_only'], data['feature'])
+            rooms = search_rooms(db, start_at, end_at, building_id, capacity, data['available_only'], data['feature'], data['category'])
         except BookingError as e:
             error = problem(e.code)
         except ValueError:
             error = problem('invalid')
-        return render_template('index.html', rooms=rooms, buildings=buildings, filters=data, error=error)
+        return render_template('index.html', rooms=rooms, buildings=buildings, filters=data, error=error, resource_category=resource_category)
 
 
 @bp.route('/rooms/<int:room_id>/book', methods=['GET', 'POST'])
