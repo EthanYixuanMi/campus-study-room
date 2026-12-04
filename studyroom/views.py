@@ -11,12 +11,9 @@ bp = Blueprint('views', __name__)
 
 @bp.get('/campus-spaces/floor-rooms/<floor>')
 def floor_rooms(floor):
-    # Only known numeric room floors have booking entries in this system.
-    floor_number = {'3F': '3', '4F': '4', '5F': '5', '6F': '6'}.get(floor)
+    floor_number = {'B1': 'B1', '2F': '2', '3F': '3', '4F': '4', '5F': '5', '6F': '6'}.get(floor)
     if floor not in ('B1', '2F', '3F', '4F', '5F', '6F'):
         abort(404)
-    if not floor_number:
-        return jsonify(rooms=[])
     with current_app.extensions['study_sessions']() as db:
         rows = db.scalars(select(Room).join(Building).where(
             Building.code == 'SLAC', Room.floor.in_((floor_number, floor)), Room.is_available.is_(True)

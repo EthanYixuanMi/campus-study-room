@@ -40,7 +40,7 @@ def slot_is_open(room, start_at, end_at):
 
 RESOURCE_CATEGORIES = {'discussion': 'Discussion room', 'meeting': 'Meeting room',
                        'study': 'Study room', 'art': 'Public art classroom'}
-RESOURCE_GROUPS = ('slac_rooms', 'slac_study', 'art', 'other')
+RESOURCE_GROUPS = ('slac_rooms', 'slac_study', 'campus_rooms', 'art', 'other')
 
 
 def resource_category(room):
@@ -54,6 +54,8 @@ def matches_category(room, category):
         return room.building.code == 'SLAC' and kind in ('discussion', 'meeting')
     if category == 'slac_study':
         return room.building.code == 'SLAC' and kind == 'study'
+    if category == 'campus_rooms':
+        return room.building.code != 'SLAC' and kind in ('discussion', 'meeting', 'study')
     return kind == category
 
 

@@ -109,14 +109,22 @@ def edit_room(room_id):
                 room = lock_for_admin(db, room_id)
                 if db.get(Building, fields['building_id']) is None:
                     raise ValueError('invalid')
+                identity_changed = (room.building_id != fields['building_id'] or
+                                    room.room_number != fields['room_number'] or room.floor != fields['floor'])
+                if identity_changed and db.scalar(select(Reservation.id).where(Reservation.room_id == room.id).limit(1)) is not None:
+                    if request.form.get('confirm_identity_change') != '1':
+                        raise ValueError('identity_requires_confirmation')
                 for key, value in fields.items(): setattr(room, key, value)
                 db.commit()
             flash(tr('Room updated.', '房间信息已更新。'), 'success')
             return redirect(url_for('admin.dashboard'))
         except IntegrityError:
             flash(tr('That room number already exists in the building.', '此楼宇已有相同房间号。'), 'error')
-        except ValueError:
-            flash(tr('Check the room information and capacity.', '请检查房间信息和容量。'), 'error')
+        except ValueError as exc:
+            if str(exc) == 'identity_requires_confirmation':
+                flash(tr('This room has reservations. Confirm that changing its building, number or floor also changes those reservations.', '此房间已有预约。更改楼宇、房号或楼层会同时改变已有预约显示的信息；请勾选确认。'), 'error')
+            else:
+                flash(tr('Check the room information and capacity.', '请检查房间信息和容量。'), 'error')
         except BookingError:
             abort(404)
     with factory() as db:
@@ -180,10 +188,16 @@ def add_building(building_id=None):
                         building = db.get(Building, building_id)
                         if not building:
                             abort(404)
+                        if building.name != name or building.code != code:
+                            has_reservations = db.scalar(select(Reservation.id).join(Room).where(Room.building_id == building.id).limit(1)) is not None
+                            if has_reservations and request.form.get('confirm_identity_change') != '1':
+                                raise ValueError('identity_requires_confirmation')
                         building.name, building.code = name, code
                     db.commit()
                 flash(tr('Building saved.', '楼宇信息已保存。'), 'success')
                 return redirect(url_for('admin.dashboard'))
             except IntegrityError:
                 flash(tr('The building name or code already exists.', '楼宇名称或代码已存在。'), 'error')
+            except ValueError:
+                flash(tr('This building has reservations. Confirm that renaming it also changes those reservations.', '该楼宇已有预约。修改名称或代码会改变预约中显示的楼宇信息；请勾选确认。'), 'error')
     return render_template('admin/building_form.html', building=initial)

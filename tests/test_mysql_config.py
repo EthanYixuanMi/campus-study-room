@@ -34,7 +34,12 @@ class MySQLConfigurationTests(unittest.TestCase):
             client = app.test_client()
             response = client.get('/campus-spaces/floor-rooms/6F')
             self.assertEqual(response.get_json(), {'rooms': [{'name': '604B', 'url': '/rooms/42/schedule'}]})
-            self.assertEqual(client.get('/campus-spaces/floor-rooms/B1').get_json(), {'rooms': []})
+            for floor in ('B1', '2F'):
+                response = client.get('/campus-spaces/floor-rooms/' + floor)
+                self.assertEqual(response.status_code, 200)
+                statement = session.scalars.call_args.args[0]
+                values = list(statement.compile().params.values())
+                self.assertTrue(any(floor in v for v in values if isinstance(v, (list, tuple))))
             self.assertEqual(client.get('/campus-spaces/floor-rooms/invalid').status_code, 404)
         finally:
             app.extensions['study_engine'].dispose()

@@ -197,7 +197,11 @@ class StudyRoomTests(unittest.TestCase):
         self.assertEqual(self.client.get('/admin/buildings/1/edit').status_code, 403)
         staff = self.app.test_client()
         self.login('staff@example.edu', 'Staff123!', staff)
-        response = staff.post('/admin/buildings/1/edit', data={'csrf_token': self.csrf(staff), 'name': 'Main Library', 'code': 'LIB'})
+        payload = {'csrf_token': self.csrf(staff), 'name': 'Main Library', 'code': 'LIB'}
+        response = staff.post('/admin/buildings/1/edit', data=payload)
+        self.assertIn(b'This building has reservations', response.data)
+        payload['confirm_identity_change'] = '1'
+        response = staff.post('/admin/buildings/1/edit', data=payload)
         self.assertEqual(response.status_code, 302)
         with self.app.extensions['study_sessions']() as db:
             from studyroom.models import Building
@@ -347,6 +351,57 @@ class StudyRoomTests(unittest.TestCase):
         studies = self.client.get('/?category=slac_study').get_data(as_text=True)
         self.assertIn('604A', studies)
         self.assertNotIn('109-Piano 1', studies)
+
+    def test_other_building_rooms_appear_in_campus_category(self):
+        from studyroom.models import Building
+        factory = self.app.extensions['study_sessions']
+        with factory() as db:
+            b = Building(name='Test Academic Building', code='TST')
+            db.add(b); db.flush()
+            db.add(Room(building_id=b.id, room_number='T-101', floor='1', capacity=5,
+                        features='Discussion room', is_available=True))
+            db.commit()
+        home = self.client.get('/').get_data(as_text=True)
+        self.assertIn('category=campus_rooms', home)
+        html = self.client.get('/?' + urlencode({'day': self.day, 'start': '10:00', 'end': '11:00', 'category': 'campus_rooms'})).get_data(as_text=True)
+        self.assertIn('T-101', html)
+
+    def test_floor_map_finds_basement_and_second_floor_rooms(self):
+        from studyroom.models import Building
+        from studyroom.services import add_campus_demo_buildings
+        factory = self.app.extensions['study_sessions']
+        add_campus_demo_buildings(factory)
+        with factory() as db:
+            slac = db.scalar(select(Building).where(Building.code == 'SLAC'))
+            db.add_all([Room(building_id=slac.id, room_number='B-TEST', floor='B1', capacity=4,
+                             features='Study room', is_available=True),
+                        Room(building_id=slac.id, room_number='2-TEST', floor='2', capacity=4,
+                             features='Study room', is_available=True),
+                        Room(building_id=slac.id, room_number='B-CLOSED', floor='B1', capacity=4,
+                             features='Study room', is_available=False)])
+            db.commit()
+        basement = self.client.get('/campus-spaces/floor-rooms/B1').get_json()['rooms']
+        second = self.client.get('/campus-spaces/floor-rooms/2F').get_json()['rooms']
+        self.assertEqual([room['name'] for room in basement], ['B-TEST'])
+        self.assertEqual([room['name'] for room in second], ['2-TEST'])
+
+    def test_room_identity_change_requires_confirmation_for_existing_booking(self):
+        self.login('staff@example.edu', 'Staff123!')
+        factory = self.app.extensions['study_sessions']
+        with factory() as db:
+            booking = db.scalar(select(Reservation))
+            room = db.get(Room, booking.room_id)
+            room_id, original, building_id = room.id, room.room_number, room.building_id
+            payload = {'csrf_token': self.csrf(), 'building_id': str(building_id), 'room_number': 'RENAMED',
+                       'floor': room.floor, 'capacity': str(room.capacity), 'features': room.features, 'is_available': '1'}
+        response = self.client.post(f'/admin/rooms/{room_id}/edit', data=payload)
+        self.assertIn(b'This room has reservations', response.data)
+        with factory() as db:
+            self.assertEqual(db.get(Room, room_id).room_number, original)
+        payload['confirm_identity_change'] = '1'
+        self.assertEqual(self.client.post(f'/admin/rooms/{room_id}/edit', data=payload).status_code, 302)
+        with factory() as db:
+            self.assertEqual(db.get(Room, room_id).room_number, 'RENAMED')
 
     def test_integrated_setup_seeds_an_empty_database(self):
         from mysql_tool import prepare_database
