@@ -228,6 +228,36 @@ class StudyRoomTests(unittest.TestCase):
         with self.app.extensions['study_sessions']() as db:self.assertEqual(db.get(Reservation,booking_id).status,'cancelled')
         self.assertEqual(self.client.post(f'/rooms/{room_id}/book',data=payload).status_code,302)
 
+    def test_database_unique_active_reservation_and_cancelled_history(self):
+        from sqlalchemy.exc import IntegrityError
+        factory = self.app.extensions['study_sessions']
+        start = datetime.fromisoformat(self.day).replace(hour=10)
+        end = start + timedelta(hours=1)
+        with factory() as db:
+            room_id = db.scalar(select(Room.id).where(Room.room_number == 'L101'))
+            user_id = db.scalar(select(User.id).where(User.email == 'student@example.edu'))
+            def booking(status):
+                return Reservation(room_id=room_id, user_id=user_id,
+                                   start_at=start, end_at=end, status=status)
+            first = booking('active')
+            db.add(first)
+            db.commit()
+            self.assertEqual(first.active_start_at, start)
+            db.add(booking('active'))
+            with self.assertRaises(IntegrityError) as caught:
+                db.commit()
+            self.assertEqual(caught.exception.orig.args[0], 1062)
+            db.rollback()
+            first.status = 'cancelled'
+            db.commit()
+            self.assertIsNone(first.active_start_at)
+            db.add_all([booking('cancelled'), booking('active')])
+            db.commit()
+            rows = db.scalars(select(Reservation).where(
+                Reservation.room_id == room_id, Reservation.start_at == start)).all()
+            self.assertEqual(sorted(row.status for row in rows),
+                             ['active', 'cancelled', 'cancelled'])
+
     def test_staff_room_and_hours_management(self):
         self.login('staff@example.edu','Staff123!')
         response=self.client.post('/admin/buildings/new',data={'csrf_token':self.csrf(),'name':'Arts Hall','code':'AH'})
