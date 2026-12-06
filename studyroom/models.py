@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint, column
+from sqlalchemy import Boolean, CheckConstraint, Computed, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint, column
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -73,9 +73,14 @@ class Reservation(Base):
     end_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default='active', nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
+    active_start_at: Mapped[datetime | None] = mapped_column(
+        DateTime, Computed("CASE WHEN status = 'active' THEN start_at ELSE NULL END", persisted=True),
+        nullable=True,
+    )
     user: Mapped['User'] = relationship(back_populates='reservations')
     room: Mapped['Room'] = relationship(back_populates='reservations')
     __table_args__ = (
+        UniqueConstraint('room_id', 'active_start_at', name='uq_active_reservation'),
         CheckConstraint('start_at < end_at', name='ck_reservation_time'),
         CheckConstraint("status IN ('active', 'cancelled')", name='ck_reservation_status'),
         Index('ix_conflicts', 'room_id', 'status', 'start_at', 'end_at'),
