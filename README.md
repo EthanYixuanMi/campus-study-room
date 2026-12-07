@@ -190,3 +190,31 @@ python run_mysql_tests.py
 ```
 
 The tests create a temporary database named `study_test_` plus a random identifier, and drop the temporary database they created when finished. The MySQL account needs permission to create and drop databases; the project's `campus_study_rooms` is never reset. If you run unittest directly without setting `TEST_MYSQL_ADMIN_URL`, the database tests are shown as skipped.
+
+## Local DeepSeek booking assistant
+
+Use Python 3.10 or newer and install requirements in your virtual environment.
+Start your MySQL service, create the project database if it does not already
+exist, and use the same MySQL account and port in the startup prompt.
+
+```sql
+CREATE DATABASE IF NOT EXISTS campus_study_rooms CHARACTER SET utf8mb4;
+```
+
+In PowerShell, set the DeepSeek key for the current terminal without typing it
+into a command that will be saved to history. Then run the app:
+
+```powershell
+$env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'DeepSeek API key' -AsSecureString)).Password
+python run.py
+```
+
+Open http://127.0.0.1:5000/, sign in, and select **AI booking assistant**.
+For example, ask for a discussion room at SLAC for four people tomorrow from
+14:00 to 15:00. The assistant asks for missing information, queries current
+availability, and links each matching room to the existing confirmation page.
+The booking service checks availability again when the user confirms.
+
+The app sends recent chat turns and the public building labels to DeepSeek.
+Chat history is held in the current page. The server API key is read from the
+environment. Set DEEPSEEK_MODEL if you want to override the deepseek-flash default.
