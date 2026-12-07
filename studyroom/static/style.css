@@ -22,3 +22,12 @@
 
 /* Keep the room selector below the floor plan so it never obscures the map. */
 .floor-room-overlay{position:static;margin-top:12px;box-shadow:none;background:#f7faf6}
+.assistant-launch { position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 3; text-decoration: none; box-shadow: 0 4px 16px #0002; }
+.assistant-panel { max-width: 50rem; margin: 2rem auto; padding: 0 1rem; }
+.assistant-log { display: flex; flex-direction: column; gap: .75rem; max-height: 50vh; overflow-y: auto; margin: 1rem 0; }
+.assistant-message { align-self: flex-start; background: white; border-radius: .75rem; padding: .75rem 1rem; max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-message.user { align-self: flex-end; background: #e8eee2; }
+.assistant-message a { display: block; width: fit-content; margin-top: .5rem; }
+#assistant-form { display: grid; gap: .5rem; }
+#assistant-form textarea { width: 100%; padding: .75rem; border: 1px solid #b4b6ad; border-radius: .5rem; font: inherit; }
+#assistant-form button { justify-self: end; }
