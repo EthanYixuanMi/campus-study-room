@@ -7,4 +7,7 @@
 <div class="server-banner">{{ _('Local classroom application · Database:','课程项目本地应用 · 数据库：') }} {{ database_kind }} {% if current_user %} · {{ _('Role:','当前角色：') }} {{ _('Administrator','管理员') if current_user.role == 'staff' else _('Student','学生') }}{% endif %}</div>
 <main id="main-content">{% with messages=get_flashed_messages(with_categories=true) %}{% if messages %}<div class="alert-stack" aria-live="polite">{% for category,message in messages %}<div class="alert {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}{% block content %}{% endblock %}</main>
 <footer><div><span class="footer-brand">nook.</span><span>{{ _('A little room to do your best work.','为专注与好想法留一片空间。') }}</span></div><span>CPS 3740 · Campus study room reservation</span></footer>
+{% if request.blueprint != 'assistant' %}
+<a class="button assistant-launch" href="{{ url_for('assistant.page') }}">{{ _('AI booking assistant', 'AI 预约助手') }}</a>
+{% endif %}
 </body></html>
