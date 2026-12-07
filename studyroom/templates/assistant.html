@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}{{ _('AI booking assistant', 'AI 预约助手') }} | Nook{% endblock %}
+{% block content %}
+<section class="assistant-panel">
+  <h1>{{ _('AI booking assistant', 'AI 预约助手') }}</h1>
+  <p>{{ _('Ask DeepSeek to find a room, then confirm the reservation in Nook.', '告诉 DeepSeek 你想找什么房间，再到 Nook 确认预约。') }}</p>
+  {% if configured %}
+  <div class="assistant-log" id="assistant-log" role="log" aria-label="{{ _('Conversation', '对话记录') }}"></div>
+  <form id="assistant-form" method="post" action="{{ url_for('assistant.chat') }}"
+        data-error="{{ _('Could not send the message. Please try again.', '消息发送失败，请重试。') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="assistant-message">{{ _('Message to DeepSeek', '发给 DeepSeek 的消息') }}</label>
+    <textarea id="assistant-message" maxlength="2000" rows="3" required
+              placeholder="{{ _('Find a discussion room for 4 in SLAC tomorrow from 2 to 3 pm.', '帮我找明天下午两点到三点、SLAC 能坐四个人的讨论室。') }}"></textarea>
+    <button class="button" type="submit">{{ _('Send', '发送') }}</button>
+  </form>
+  <script defer src="{{ url_for('static', filename='assistant.js') }}"></script>
+  {% else %}
+  <p role="status">{{ _('DeepSeek is not configured on this server.', '此服务器尚未配置 DeepSeek。') }}</p>
+  {% endif %}
+</section>
+{% endblock %}
